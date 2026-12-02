@@ -2,7 +2,7 @@
 // Die Texte selbst stehen je Sprache in texte/de.ts und texte/en.ts (gleiche Schlüssel, der Typ erzwingt Vollständigkeit).
 // Gegenstück im Backend: app/texte.py, im Paket: paket/produkt.env. Begriffe: glossar.md im Projektordner.
 //
-// Sprache: eigene Wahl dieses Browsers (Settings › Darstellung) vor dem Standard der Installation (SPRACHE in .env, kommt als
+// Sprache: eigene Wahl dieses Browsers (Settings › Darstellung) vor dem Standard der Installation (METR_LANGUAGE in .env, kommt als
 // data-sprache-standard im <html>-Tag und in /api/info) vor der Browser-Sprache; sonst Englisch. Umschalten ohne Neuladen:
 // T und TEXTE sind Live-Bindungen (export let), useSprache() löst das neue Rendern aus.
 import { useSyncExternalStore } from "react";

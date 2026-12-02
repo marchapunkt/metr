@@ -383,10 +383,10 @@ def _server_starten(schluessel, tmp_path, **extra):
     port = freier_port()
     from app import db
     db.anwenden("leser-oberflaeche-test", "agent-oberflaeche-test")   # MCP mit Lese- und Agenten-Zugang (Bedienmuster „Agenten“)
-    env = dict(os.environ, DB_URL=DB_URL, COLLECTOR_URL=os.environ["COLLECTOR_URL"], MQTT_SCHLUESSEL=str(schluessel),
-               MQTT_SCHEMA_ANWENDEN="0", WEB_DIST=str(WEB / "dist"), LESER_PASSWORT="leser-oberflaeche-test",
-               AGENT_PASSWORT="agent-oberflaeche-test", MCP_ZUSATZ_HOSTS=f"127.0.0.1:{port}",
-               EINGANG_ADRESSE=f"http://127.0.0.1:{port}")
+    env = dict(os.environ, METR_DB_URL=DB_URL, METR_COLLECTOR_URL=os.environ["METR_COLLECTOR_URL"], METR_SECRET_KEY_FILE=str(schluessel),
+               METR_APPLY_SCHEMA="0", METR_WEB_DIST=str(WEB / "dist"), METR_READER_PASSWORD="leser-oberflaeche-test",
+               METR_AGENT_PASSWORD="agent-oberflaeche-test", METR_MCP_EXTRA_HOSTS=f"127.0.0.1:{port}",
+               METR_INGEST_URL=f"http://127.0.0.1:{port}")
     for k, v in extra.items():
         if v is None:
             env.pop(k, None)
@@ -415,8 +415,8 @@ def server(frisch, collector, schluessel, tmp_path):
 
 @pytest.fixture
 def server_ohne_sprache(frisch, collector, schluessel, tmp_path):
-    """Fremdinstallation ohne SPRACHE: die Oberfläche folgt der Browser-Sprache."""
-    yield from _server_starten(schluessel, tmp_path, SPRACHE=None)
+    """Fremdinstallation ohne METR_LANGUAGE: die Oberfläche folgt der Browser-Sprache."""
+    yield from _server_starten(schluessel, tmp_path, METR_LANGUAGE=None)
 
 
 def test_live_strom_liefert_status_und_letzte_werte(server):
@@ -583,7 +583,7 @@ def test_paletten_des_designers_ohne_markennamen():
 
 
 def test_zeitzone_der_installation_auch_in_der_oberflaeche():
-    """ZEITZONE gilt auch im Web: zeit.ts und fenster.ts nehmen die Zeitzone aus /api/info, kein festes Europe/Berlin."""
+    """METR_TIMEZONE gilt auch im Web: zeit.ts und fenster.ts nehmen die Zeitzone aus /api/info, kein festes Europe/Berlin."""
     zeit, fenster = (WEB / "src" / "zeit.ts").read_text(), (WEB / "src" / "fenster.ts").read_text()
     assert "setzeFensterZeitzone(tz)" in zeit and "export function setzeFensterZeitzone" in fenster
     assert "setzeZeitzone(i.zeitzone)" in (WEB / "src" / "Zugang.tsx").read_text()
@@ -706,14 +706,14 @@ def test_bedienmuster_im_browser(server, tmp_path):
     try:
         bereit(api, b["id"], lambda t, p: sender.c.publish(t, p, qos=0))
         warte(lambda: any(t["topic"] == "quelle-b/gruppe-4/schalter" for t in api.get(f"/api/broker/{b['id']}/baum").json()["topics"]), 20, 0.5, "Topics im Baum")
-        if os.environ.get("OBERFLAECHE_BEHALTEN"):   # Entwicklungshilfe: Stack für Handversuche und einzelne Skripte stehen lassen
+        if os.environ.get("METR_TEST_UI_KEEP"):   # Entwicklungshilfe: Stack für Handversuche und einzelne Skripte stehen lassen
             print("STACK_URL", server, flush=True)
-            time.sleep(int(os.environ["OBERFLAECHE_BEHALTEN"]))
-        r = subprocess.run(["node", "dev/bedienmuster-test.mjs", "--api", server, "--mqtt", MQTT, "--stack", WRAPPER, *(["--bilder", os.environ["OBERFLAECHE_BILDER"]] if os.environ.get("OBERFLAECHE_BILDER") else [])], cwd=WEB,
+            time.sleep(int(os.environ["METR_TEST_UI_KEEP"]))
+        r = subprocess.run(["node", "dev/bedienmuster-test.mjs", "--api", server, "--mqtt", MQTT, "--stack", WRAPPER, *(["--bilder", os.environ["METR_TEST_UI_SCREENSHOTS"]] if os.environ.get("METR_TEST_UI_SCREENSHOTS") else [])], cwd=WEB,
                            capture_output=True, text=True, timeout=1400)
     finally:
         sender.stop()
-    ausgabe = pathlib.Path(os.environ.get("OBERFLAECHE_AUSGABE", tmp_path / "bedienmuster.txt"))
+    ausgabe = pathlib.Path(os.environ.get("METR_TEST_UI_OUTPUT", tmp_path / "bedienmuster.txt"))
     ausgabe.write_text(r.stdout + r.stderr)
     fehl = [z for z in r.stdout.splitlines() if "FEHLGESCHLAGEN" in z]
     assert r.returncode == 0 and not fehl, "\n".join(fehl) + "\n" + r.stdout[-1500:] + r.stderr[-1500:]
@@ -776,18 +776,18 @@ def test_zugang_im_browser(frisch, schluessel, tmp_path, sprache):
     gh = http.server.ThreadingHTTPServer(("127.0.0.1", 0), GitHub)
     threading.Thread(target=gh.serve_forever, daemon=True).start()
     port = freier_port()
-    env = dict(os.environ, DB_URL=DB_URL, MQTT_SCHLUESSEL=str(schluessel), WEB_DIST=str(WEB / "dist"), PORT=str(port),
-               LOGIN="an", MCP_OHNE_TOKEN="aus", BASIS_URL=f"http://127.0.0.1:{port}", MQTT_STATISTIK_VERSION="1.0.0",
-               UPDATE_PRUEFEN="an", UPDATE_REPO="beispiel/metr-telemetry", UPDATE_API_URL=f"http://127.0.0.1:{gh.server_port}",
-               LESER_PASSWORT="leser-zugang-test", AGENT_PASSWORT="agent-zugang-test")
-    env.pop("SPRACHE", None)   # Fremdinstallation ohne SPRACHE: Sprache aus dem Browser
+    env = dict(os.environ, METR_DB_URL=DB_URL, METR_SECRET_KEY_FILE=str(schluessel), METR_WEB_DIST=str(WEB / "dist"), METR_PORT=str(port),
+               METR_LOGIN="on", METR_MCP_NO_TOKEN="off", METR_BASE_URL=f"http://127.0.0.1:{port}", METR_BUILD_VERSION="1.0.0",
+               METR_UPDATE_CHECK="on", METR_UPDATE_REPO="beispiel/metr-telemetry", METR_UPDATE_API_URL=f"http://127.0.0.1:{gh.server_port}",
+               METR_READER_PASSWORD="leser-zugang-test", METR_AGENT_PASSWORD="agent-zugang-test")
+    env.pop("METR_LANGUAGE", None)   # Fremdinstallation ohne METR_LANGUAGE: Sprache aus dem Browser
     log = open(tmp_path / "api.log", "ab")
     p = subprocess.Popen([sys.executable, "-m", "app.start"], cwd=PROJEKT, env=env, stdout=log, stderr=subprocess.STDOUT)
     url = f"http://127.0.0.1:{port}"
     try:
         warte(lambda: httpx.get(url + "/api/anmeldung", timeout=3).status_code == 200, 60, 0.3, "API gestartet")
         r = subprocess.run(["node", "dev/zugang-test.mjs", "--api", url, "--pw", "neues-passwort-zugang-1", "--neueste", "1.1.0", "--sprache", sprache,
-                            *(["--bilder", os.environ["OBERFLAECHE_BILDER_I18N"]] if os.environ.get("OBERFLAECHE_BILDER_I18N") else [])],
+                            *(["--bilder", os.environ["METR_TEST_UI_SCREENSHOTS_I18N"]] if os.environ.get("METR_TEST_UI_SCREENSHOTS_I18N") else [])],
                            cwd=WEB, capture_output=True, text=True, timeout=300)
         print(r.stdout)
         assert r.returncode == 0 and "FEHLGESCHLAGEN" not in r.stdout, r.stdout[-2000:] + r.stderr[-1500:]
@@ -809,14 +809,14 @@ def test_woerterbuecher_beider_sprachen_vollstaendig_ohne_deutsche_reste():
 
 
 def test_index_traegt_sprache_der_installation(server_ohne_sprache, monkeypatch):
-    """Ohne SPRACHE: leerer Standard im <html>-Tag (Browser entscheidet); /api/info meldet ihn leer."""
+    """Ohne METR_LANGUAGE: leerer Standard im <html>-Tag (Browser entscheidet); /api/info meldet ihn leer."""
     html = httpx.get(server_ohne_sprache + "/").text
     assert 'data-sprache-standard=""' in html and '<html lang="en"' in html
     assert httpx.get(server_ohne_sprache + "/api/info").json()["sprache"] == ""
 
 
 def test_bedienmuster_in_englisch(server_ohne_sprache, tmp_path):
-    """Bedienmuster in Englisch (Browser en-US, Installation ohne SPRACHE): keine deutschen Reste, Formate, Sprachwechsel, CSV."""
+    """Bedienmuster in Englisch (Browser en-US, Installation ohne METR_LANGUAGE): keine deutschen Reste, Formate, Sprachwechsel, CSV."""
     assert (WEB / "dist" / "index.html").exists(), "web/dist fehlt"
     url = server_ohne_sprache
     api = httpx.Client(base_url=url, timeout=15)
@@ -841,7 +841,7 @@ def test_bedienmuster_in_englisch(server_ohne_sprache, tmp_path):
     sender.start()
     try:
         warte(lambda: any(t["topic"] == "quelle-b/gruppe-4/schalter" for t in api.get(f"/api/broker/{b['id']}/baum").json()["topics"]), 20, 0.5, "Topics im Baum")
-        bilder = os.environ.get("OBERFLAECHE_BILDER_I18N")
+        bilder = os.environ.get("METR_TEST_UI_SCREENSHOTS_I18N")
         r = subprocess.run(["node", "dev/englisch-test.mjs", "--api", url, *(["--bilder", bilder] if bilder else [])], cwd=WEB,
                            capture_output=True, text=True, timeout=600)
     finally:

@@ -18,7 +18,7 @@ LOX = {"X-Forwarded-For": "192.0.2.7"}      # wie von einem Reverse-Proxy gesetz
 def ein(m, monkeypatch):  # noqa: F811
     """MCP plus HTTP-Eingang; der TestClient gilt als Proxy, der Absender kommt aus X-Forwarded-For."""
     from app.api import eingang
-    monkeypatch.setenv("EINGANG_PROXIES", "testclient")
+    monkeypatch.setenv("METR_INGEST_PROXIES", "testclient")
     eingang.eimer.stand.clear()
     r = m.post("/api/eingang/quellen", json={"name": "Miniserver"})
     assert r.status_code == 201, r.text

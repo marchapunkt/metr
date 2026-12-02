@@ -22,7 +22,7 @@ ARG VERSION=0.0.0-dev
 COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=dockercli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 COPY updater/updater.py /srv/updater.py
-ENV PYTHONUNBUFFERED=1 MQTT_STATISTIK_VERSION=${VERSION}
+ENV PYTHONUNBUFFERED=1 METR_BUILD_VERSION=${VERSION}
 # läuft als root: der Docker-Socket verlangt es (Sicherheitsmodell: README, Abschnitt Update)
 CMD ["python", "/srv/updater.py"]
 
@@ -40,8 +40,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 # gebaute Oberfläche aus Stufe 1; main.py hängt /srv/web/dist nur ein, wenn es existiert
 COPY --from=web /web/dist ./web/dist
-RUN useradd --system --uid 10010 mqttstat
-ENV PYTHONUNBUFFERED=1 MQTT_STATISTIK_VERSION=${VERSION}
+RUN useradd --system --uid 10010 mqttstat \
+    && mkdir /sicherung && chown 10010:10010 /sicherung   # a new named volume takes this owner (backups on Windows)
+ENV PYTHONUNBUFFERED=1 METR_BUILD_VERSION=${VERSION}
 USER 10010
 EXPOSE 8095
 CMD ["python", "-m", "app.start"]

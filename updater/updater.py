@@ -5,9 +5,11 @@ Sicherheitsmodell (Kurzfassung, ausführlich in README.md, Abschnitt „Update�
   die drei festen Schritte unten ausführen. Es gibt keinen freien Befehl, keine Parameter aus der Anfrage, kein Image,
   keinen Dienstnamen und keine Version von außen.
 - Er hat keinen Port am Rechner; erreichbar ist er nur im internen Compose-Netz, und nur mit dem gemeinsamen
-  Schlüssel UPDATER_TOKEN (aus .env, 256 Bit, Vergleich in konstanter Zeit). Die App kennt den Schlüssel, der Browser nie.
-- Das Installationsverzeichnis (docker-compose.yml, .env) ist nur lesend eingebunden: der Updater ändert keine
-  Konfiguration. Welche Version kommt, bestimmt allein das Image-Tag in .env (Standard: latest).
+  Schlüssel METR_UPDATER_TOKEN (aus .env, 256 Bit, Vergleich in konstanter Zeit). Die App kennt den Schlüssel, der Browser nie.
+- Das Installationsverzeichnis (docker-compose.yml, .env) ist nur lesend unter /install eingebunden: der Updater ändert
+  keine Konfiguration. Relative Pfade in docker-compose.yml (z. B. METR_BACKUP_VOLUME=./backups) löst Compose gegen den
+  Pfad am Rechner auf: METR_INSTALL_DIR, wenn es ein absoluter Unix-Pfad ist (Linux, macOS); sonst /install (Windows:
+  dort gibt es im Standard keine relativen Pfade, die Sicherung liegt in einem benannten Volume). Welche Version kommt, bestimmt allein das Image-Tag in .env (Standard: latest).
 - Ablauf: 1) Sicherung der Datenbank (pg_dump im Dienst sicherung, die letzten 3 bleiben), 2) docker compose pull
   für app, collector, sicherung, 3) docker compose up -d für dieselben Dienste. Der Updater erneuert sich nicht selbst.
 
@@ -23,9 +25,12 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 DIENSTE = ("app", "collector", "sicherung")          # fest; nie aus der Anfrage
-PROJEKT = re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", os.environ.get("PROJEKT", "")) and os.environ["PROJEKT"]
-VERZEICHNIS = os.environ.get("INSTALL_VERZEICHNIS", "")
-TOKEN = os.environ.get("UPDATER_TOKEN", "")
+_p = os.environ.get("METR_COMPOSE_PROJECT", "")
+PROJEKT = _p if re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", _p) else ""
+MOUNT = os.environ.get("METR_INSTALL_MOUNT", "/install")   # where docker-compose.yml and .env are mounted (read-only)
+_host = os.environ.get("METR_INSTALL_DIR", "").strip()
+VERZEICHNIS = _host if re.fullmatch(r"/[^\0\n]*", _host) else MOUNT   # project directory as the Docker host sees it
+TOKEN = os.environ.get("METR_UPDATER_TOKEN", "")
 ZEITLIMIT = {"sicherung": 1800, "pull": 1800, "up": 600}
 
 _lock = threading.Lock()
@@ -34,7 +39,7 @@ _stand = {"laeuft": False, "schritt": "", "ergebnis": "", "beginn": None, "ende"
 
 def _compose(*args: str) -> list[str]:
     return ["docker", "compose", "-p", PROJEKT, "--project-directory", VERZEICHNIS,
-            "-f", os.path.join(VERZEICHNIS, "docker-compose.yml"), *args]
+            "-f", os.path.join(MOUNT, "docker-compose.yml"), "--env-file", os.path.join(MOUNT, ".env"), *args]
 
 
 SCHRITTE = (
@@ -100,7 +105,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/aktualisieren":
             return self._json(404, {"fehler": "unbekannt"})
         if not SCHRITTE:
-            return self._json(409, {"fehler": "PROJEKT oder INSTALL_VERZEICHNIS fehlt"})
+            return self._json(409, {"fehler": "PROJEKT oder METR_INSTALL_DIR fehlt"})
         if not _lock.acquire(blocking=False):
             return self._json(409, {"fehler": "Update läuft schon"})
         _stand.update(laeuft=True, schritt="", ergebnis="", beginn=time.time(), ende=None, zeilen=[])
@@ -112,4 +117,4 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("UPDATER_PORT", "8097"))), Handler).serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("METR_UPDATER_PORT", "8097"))), Handler).serve_forever()

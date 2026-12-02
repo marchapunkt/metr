@@ -14,11 +14,11 @@ def eintrag(api, bid, topic):
 @pytest.fixture
 def sammler(frisch, tmp_path, schluessel, monkeypatch):
     """Collector mit kurzer Sicherungsfrist (1 s); kann beendet und neu gestartet werden."""
-    monkeypatch.setenv("BAUM_SICHERN_SEKUNDEN", "1")
+    monkeypatch.setenv("METR_TREE_SAVE_SECONDS", "1")
     laeufe = []
 
     def neu(sichern="1"):
-        os.environ["BAUM_SICHERN_SEKUNDEN"] = sichern
+        os.environ["METR_TREE_SAVE_SECONDS"] = sichern
         c = CollectorProzess(tmp_path / f"collector{len(laeufe)}.log", schluessel)
         c.start()
         laeufe.append(c)

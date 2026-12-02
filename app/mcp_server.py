@@ -36,11 +36,11 @@ ANLEITUNG = (
 )
 
 def leser_url() -> str:
-    """DB-URL der Rolle leser: LESER_URL, sonst DB_URL mit Benutzer leser und LESER_PASSWORT."""
-    u = os.environ.get("LESER_URL")
+    """DB-URL der Rolle leser: METR_READER_DB_URL, sonst DB_URL mit Benutzer leser und METR_READER_PASSWORD."""
+    u = os.environ.get("METR_READER_DB_URL")
     if u:
         return u
-    pw = os.environ.get("LESER_PASSWORT")
+    pw = os.environ.get("METR_READER_PASSWORD")
     if not pw:
         raise RuntimeError(T("leser_fehlt"))
     return make_conninfo(db.url(), user="leser", password=pw)
@@ -154,8 +154,8 @@ def _async(f):
 
 def http_app():
     """Neue ASGI-App mit eigenem Server (der Sitzungsverwalter läuft nur einmal je Instanz); Pfad /mcp,
-    zustandslos, JSON-Antworten. Ohne Zugangsschlüssel (MCP_OHNE_TOKEN) bleibt der Host-Schutz an und lässt nur
-    die Hosts aus MCP_HOSTS, der BASIS_URL und Loopback zu. Mit Schlüssel prüft die App den Schlüssel vor jedem
+    zustandslos, JSON-Antworten. Ohne Zugangsschlüssel (METR_MCP_NO_TOKEN) bleibt der Host-Schutz an und lässt nur
+    die Hosts aus METR_MCP_HOSTS, der METR_BASE_URL und Loopback zu. Mit Schlüssel prüft die App den Schlüssel vor jedem
     Aufruf (app/api/main.py); der Host-Schutz ist dann aus, weil Nutzer den MCP unter beliebiger Adresse erreichen."""
     from mcp.server.transport_security import TransportSecuritySettings
     from . import konfig

@@ -18,10 +18,10 @@ def mcp(frisch, monkeypatch):
     from fastapi.testclient import TestClient
     from app import db
     from app.api.main import app
-    monkeypatch.setenv("LESER_PASSWORT", LESER_PW)
-    monkeypatch.setenv("MCP_ZUSATZ_HOSTS", "testserver")
+    monkeypatch.setenv("METR_READER_PASSWORD", LESER_PW)
+    monkeypatch.setenv("METR_MCP_EXTRA_HOSTS", "testserver")
     db.anwenden(LESER_PW)
-    # LESER_URL: der Test-Container hört auf 127.0.0.1 mit Benutzer test; die Rolle leser ersetzt Benutzer/Passwort
+    # METR_READER_DB_URL: der Test-Container hört auf 127.0.0.1 mit Benutzer test; die Rolle leser ersetzt Benutzer/Passwort
     with TestClient(app) as cl:
         n = [0]
 
@@ -272,8 +272,8 @@ def test_leser_schreibt_nicht(mcp):
 
 
 def test_fehler_ohne_verbindungsdaten(mcp, monkeypatch):
-    monkeypatch.setenv("LESER_PASSWORT", "falsch")
-    monkeypatch.delenv("LESER_URL", raising=False)
+    monkeypatch.setenv("METR_READER_PASSWORD", "falsch")
+    monkeypatch.delenv("METR_READER_DB_URL", raising=False)
     r = mcp.werkzeug("reihen_suchen")
     roh = json.dumps(r)
     assert "fehler" in r and "falsch" not in roh and LESER_PW not in roh and DB_URL not in roh
@@ -282,7 +282,7 @@ def test_fehler_ohne_verbindungsdaten(mcp, monkeypatch):
 def test_http_eingang_reihen_im_mcp_mit_quelle(mcp, monkeypatch):
     """Werte aus dem HTTP-Eingang sind normale Reihen; reihen_suchen und werte_abfragen zeigen die Quelle."""
     from app.api import eingang
-    monkeypatch.setenv("EINGANG_PROXIES", "testclient")
+    monkeypatch.setenv("METR_INGEST_PROXIES", "testclient")
     eingang.eimer.stand.clear()
     broker_reihe("MQTT-Reihe", topic="mqtt/x")
     q = mcp.post("/api/eingang/quellen", json={"name": "Miniserver", "direkt": True}).json()

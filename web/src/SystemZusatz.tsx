@@ -104,7 +104,7 @@ export function McpZugang() {
   );
 }
 
-/** Anmeldung: Benutzer, Passwort ändern, Abmelden (bei LOGIN=aus nur ein Hinweis). */
+/** Anmeldung: Benutzer, Passwort ändern, Abmelden (bei METR_LOGIN=off nur ein Hinweis). */
 export function AnmeldungPanel() {
   const { melde } = useStore();
   const [a, setA] = useState<Anmeldung | null>(null);

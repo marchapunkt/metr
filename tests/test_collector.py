@@ -309,7 +309,7 @@ def test_broker_weg_und_wieder_da(api, collector, pub):
     arten = [a for (a,) in sql("SELECT art FROM ereignis WHERE art IN ('verbunden','getrennt') ORDER BY id")]
     assert arten == ["verbunden", "getrennt", "verbunden"]
     # Wartezeit bis 60 s ist die Voreinstellung
-    env = {k: v for k, v in __import__("os").environ.items() if k != "MQTT_WARTE_MAX"}
+    env = {k: v for k, v in __import__("os").environ.items() if k != "METR_MQTT_RETRY_MAX"}
     out = subprocess.run([sys.executable, "-c", "from app.collector import kern; print(kern.WARTE_MAX)"],
                          cwd=PROJEKT, env=env, capture_output=True, text=True).stdout.strip()
     assert out == "60"

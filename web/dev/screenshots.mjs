@@ -15,7 +15,7 @@
  *   1. Container mit Präfix mqttstat-test-shots (Datenbank, MQTT-Broker) über tests/stack.sh starten.
  *   2. Oberfläche bauen, falls web/dist fehlt (npm ci nur, wenn node_modules fehlt).
  *   3. web/dev/screenshots-daten.py init: Schema der Wegwerf-Datenbank neu aufsetzen.
- *   4. Collector und API (uvicorn, Oberfläche aus web/dist, SPRACHE=en) als Prozesse starten.
+ *   4. Collector und API (uvicorn, Oberfläche aus web/dist, METR_LANGUAGE=en) als Prozesse starten.
  *   5. web/dev/screenshots-daten.py befuellen: Broker, Reihen, 15 Tage Verlauf, Preisreihe, zwei Dashboards.
  *   6. Live-Werte per MQTT senden (damit der Topic-Baum gefüllt ist), Seiten aufrufen, Bilder speichern.
  *   7. Prozesse beenden und Container entfernen (stack.sh down), auch nach einem Fehler.
@@ -23,7 +23,7 @@
  * Idempotent: Container und Datenbank werden vor jedem Lauf neu aufgesetzt; Bilder werden überschrieben.
  * Exit 0 = fünf Bilder geschrieben, 1 = Fehler bei der Aufnahme, 2 = Aufruf- oder Umgebungsfehler (Docker, Python, Build).
  *
- * Umgebung (alle optional): MQTTSTAT_TEST_DOCKER (Standard „sudo -n docker“), MQTT_TEST_VENV (Python-Umgebung der Tests),
+ * Umgebung (alle optional): METR_TEST_DOCKER (Standard „sudo -n docker“), METR_TEST_VENV (Python-Umgebung der Tests),
  *   SHOTS_APP_PORT (Standard 58895), SHOTS_DB_PORT (55832), SHOTS_MQTT_PORT (51983), SHOTS_PRAEFIX (mqttstat-test-shots).
  *
  * Bei Designänderungen anzupassen:
@@ -52,7 +52,7 @@ const COLLECTOR_PORT = String(+APP_PORT + 1);
 const DB_URL = `postgresql://test:test@127.0.0.1:${DB_PORT}/test`;
 const MQTT = `127.0.0.1:${MQTT_PORT}`;
 const API = `http://127.0.0.1:${APP_PORT}`;
-const stackEnv = { ...E, MQTTSTAT_TEST_PRAEFIX: PRAEFIX, MQTTSTAT_TEST_DB_PORT: DB_PORT, MQTTSTAT_TEST_MQTT_PORT: MQTT_PORT };
+const stackEnv = { ...E, METR_TEST_PREFIX: PRAEFIX, METR_TEST_DB_PORT: DB_PORT, METR_TEST_MQTT_PORT: MQTT_PORT };
 
 const ausgabe = process.argv[2], behalten = process.argv.includes("--behalten");
 if (!ausgabe || ausgabe.startsWith("--")) { console.error("Aufruf: node web/dev/screenshots.mjs <ausgabeordner> [--behalten]"); process.exit(2); }
@@ -111,7 +111,7 @@ try {
   }
 
   // 3. Python-Umgebung der Tests (wie tests/run.sh)
-  const venv = E.MQTT_TEST_VENV ?? join(E.TMPDIR ?? "/tmp", `mqtt-statistik-venv-${process.getuid()}`);
+  const venv = E.METR_TEST_VENV ?? join(E.TMPDIR ?? "/tmp", `mqtt-statistik-venv-${process.getuid()}`);
   const py = join(venv, "bin/python");
   if (!existsSync(py)) {
     if (lauf("python3", ["-m", "venv", venv]).status !== 0 || lauf(join(venv, "bin/pip"), ["install", "-q", "-r", "requirements.txt"]).status !== 0)
@@ -124,10 +124,10 @@ try {
   if (init.status !== 0) throw new Umgebungsfehler("Datenbank-Init: " + init.stderr.slice(-800));
 
   // 4. Collector und API
-  const env = { ...E, DB_URL, MQTT_SCHLUESSEL: schluessel, LOGIN: "aus", MCP_OHNE_TOKEN: "ja", BASIS_URL: "https://metr.example",
-    EINGANG_STANDARD_IPS: "192.0.2.7", EINGANG_ADRESSE: "http://192.0.2.10:8095", UPDATE_PRUEFEN: "aus", ZEITZONE: "Europe/Berlin", SPRACHE: "en",
-    COLLECTOR_PORT, COLLECTOR_URL: `http://127.0.0.1:${COLLECTOR_PORT}`, POLL_SEKUNDEN: "0.5", MQTT_WARTE_MAX: "3", MQTT_SCHEMA_ANWENDEN: "0",
-    WEB_DIST: join(WEB, "dist"), MCP_ZUSATZ_HOSTS: `127.0.0.1:${APP_PORT}` };
+  const env = { ...E, METR_DB_URL: DB_URL, METR_SECRET_KEY_FILE: schluessel, METR_LOGIN: "off", METR_MCP_NO_TOKEN: "on", METR_BASE_URL: "https://metr.example",
+    METR_INGEST_DEFAULT_IPS: "192.0.2.7", METR_INGEST_URL: "http://192.0.2.10:8095", METR_UPDATE_CHECK: "aus", METR_TIMEZONE: "Europe/Berlin", METR_LANGUAGE: "en",
+    METR_COLLECTOR_PORT: COLLECTOR_PORT, METR_COLLECTOR_URL: `http://127.0.0.1:${COLLECTOR_PORT}`, METR_POLL_SECONDS: "0.5", METR_MQTT_RETRY_MAX: "3", METR_APPLY_SCHEMA: "0",
+    METR_WEB_DIST: join(WEB, "dist"), METR_MCP_EXTRA_HOSTS: `127.0.0.1:${APP_PORT}` };
   starte("Collector", py, ["-m", "app.collector"], env);
   starte("API", py, ["-m", "uvicorn", "app.api.main:app", "--host", "127.0.0.1", "--port", APP_PORT], env);
   await bis(async () => (await fetch(API + "/api/status")).ok, 40000, "API gestartet");

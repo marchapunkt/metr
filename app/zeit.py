@@ -1,4 +1,4 @@
-"""Zeitangaben für Menschen und Agenten immer in der Zeitzone der Installation (ZEITZONE, Standard Europe/Berlin).
+"""Zeitangaben für Menschen und Agenten immer in der Zeitzone der Installation (METR_TIMEZONE, Standard Europe/Berlin).
 Die Namen berlin()/BERLIN sind historisch; sie meinen die eingestellte Zeitzone."""
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo

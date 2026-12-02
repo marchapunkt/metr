@@ -217,7 +217,7 @@ console.log("\nBalken: Raster passend zum Zeitraum, Abschnitte in Berliner Zeit"
   ok("Vorjahr: Monatsbalken März 2025 liegt bei März 2026", rasterMitte(fj.abbilden(ausDatum("2025-03-01")), "monat") === rasterMitte(ausDatum("2026-03-01"), "monat"));
 }
 
-console.log("\nZeitzone der Installation (ZEITZONE aus /api/info)");
+console.log("\nZeitzone der Installation (METR_TIMEZONE aus /api/info)");
 setzeFensterZeitzone("America/New_York");
 gleich("New York: Tag beginnt 0:00 Ortszeit = 05:00 UTC (Winterzeit)", tagesanfang(z("2026-12-01T12:00:00Z")), z("2026-12-01T05:00:00Z"));
 gleich("New York: 03:00 UTC gehört noch zum Vortag", tagesanfang(z("2026-12-01T03:00:00Z")), z("2026-11-30T05:00:00Z"));

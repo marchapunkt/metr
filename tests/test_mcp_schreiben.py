@@ -21,7 +21,7 @@ LESEND = {"reihen_suchen", "werte_abfragen", "korrelieren", "zeitraeume_vergleic
 @pytest.fixture
 def m(mcp, monkeypatch):  # noqa: F811
     from app import db
-    monkeypatch.setenv("AGENT_PASSWORT", AGENT_PW)
+    monkeypatch.setenv("METR_AGENT_PASSWORD", AGENT_PW)
     db.anwenden(LESER_PW, AGENT_PW)
     def werkzeug(_werkzeug, **args):   # eigener Parametername: Werkzeuge haben selbst ein Argument "name"
         antwort = mcp.rpc("tools/call", {"name": _werkzeug, "arguments": args})
@@ -70,7 +70,7 @@ def test_werkzeugliste_ohne_loeschen(m):
 
 
 def test_ohne_agent_passwort_klare_meldung(m, monkeypatch, broker):
-    monkeypatch.delenv("AGENT_PASSWORT")
+    monkeypatch.delenv("METR_AGENT_PASSWORD")
     r = m.w("aufzeichnung_starten", agent="testagent", topic="a/b", zweck=ZWECK)
     assert "nicht eingerichtet" in r["fehler"]
 

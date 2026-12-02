@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Zugang im Browser (Fremdinstallation, LOGIN=an): Anmeldemaske, falsches Passwort, Wechselzwang, System-Seite mit
+ * Zugang im Browser (Fremdinstallation, METR_LOGIN=on): Anmeldemaske, falsches Passwort, Wechselzwang, System-Seite mit
  * Version und Update-Hinweis, MCP einschalten (Schlüssel einmal sichtbar), Abmelden. Auch in Handy-Breite.
  *   node dev/zugang-test.mjs --api <URL> --pw <neues Passwort> [--neueste 1.1.0] [--sprache de|en] [--bilder <Ordner>]
- * --sprache: Browser-Sprache (Installation ohne SPRACHE folgt ihr); Standard de.
+ * --sprache: Browser-Sprache (Installation ohne METR_LANGUAGE folgt ihr); Standard de.
  * Exit 0 = alle bestanden, 1 = Fehlschlag.
  */
 import { chromium } from "playwright";

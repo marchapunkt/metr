@@ -22,7 +22,7 @@ RUN sed -e 's/^psycopg\[binary\]/psycopg/' -e '/^pytest/d' -e '/^pyyaml/d' /srv/
 COPY run.sh /run.sh
 RUN chmod 755 /run.sh
 WORKDIR /srv
-ENV PYTHONUNBUFFERED=1 MQTT_STATISTIK_VERSION=${BUILD_VERSION} PGDATA=/data/postgres
+ENV PYTHONUNBUFFERED=1 METR_BUILD_VERSION=${BUILD_VERSION} PGDATA=/data/postgres
 LABEL io.hass.version="${BUILD_VERSION}" io.hass.type="addon" io.hass.arch="${BUILD_ARCH}" \
       org.opencontainers.image.title="METR Home Assistant add-on" \
       org.opencontainers.image.source="https://github.com/marchapunkt/metr"

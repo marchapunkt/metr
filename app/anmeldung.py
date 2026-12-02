@@ -1,4 +1,4 @@
-"""Anmeldung an der Oberfläche (LOGIN=an, Standard einer neuen Installation).
+"""Anmeldung an der Oberfläche (METR_LOGIN=on, Standard einer neuen Installation).
 
 - Ein Benutzer `admin` mit Passwort `admin` entsteht beim ersten Start. Er muss das Passwort bei der ersten Anmeldung
   ändern; bis dahin antwortet jede /api-Anfrage außer der Anmeldung mit 403.
@@ -7,9 +7,9 @@
 - Schutz gegen Durchprobieren: nach 5 Fehlversuchen in 15 Minuten je Absender-Adresse (und je Benutzername) 429.
 - Außerhalb des Logins: /eingang/* (eigener Schlüssel je Quelle) und /mcp (eigener Zugangsschlüssel), die Weboberfläche
   selbst (statische Dateien, sie zeigt die Anmeldemaske) und GET /api/anmeldung (Zustand).
-- LOGIN=aus: alles wie vor dem Login (Schutz ist die Netzgrenze).
-- Home-Assistant-Add-on (INGRESS=an): Anfragen, deren Absender (TCP-Gegenstelle, nie X-Forwarded-For) der
-  Ingress-Proxy des Supervisors ist (INGRESS_PROXY, Standard 172.30.32.2), gelten als angemeldet. HA hat den Benutzer
+- METR_LOGIN=off: alles wie vor dem Login (Schutz ist die Netzgrenze).
+- Home-Assistant-Add-on (METR_INGRESS=on): Anfragen, deren Absender (TCP-Gegenstelle, nie X-Forwarded-For) der
+  Ingress-Proxy des Supervisors ist (METR_INGRESS_PROXY, Standard 172.30.32.2), gelten als angemeldet. HA hat den Benutzer
   dann schon geprüft (Ingress-Sitzung); sein Name kommt aus X-Remote-User-Display-Name/-Name. Dieselben Kopfzeilen von
   jedem anderen Absender werden ignoriert, dort gilt der Login wie sonst. Schreibende Anfragen über Ingress: Origin
   muss zu X-Forwarded-Host passen (den setzt der Supervisor auf den Host, unter dem HA aufgerufen wurde).
@@ -106,7 +106,7 @@ def _adresse(request: Request) -> str:
 
 
 def ingress_benutzer(scope) -> str | None:
-    """Name des HA-Benutzers, wenn die Anfrage vom Ingress-Proxy kommt (INGRESS=an), sonst None."""
+    """Name des HA-Benutzers, wenn die Anfrage vom Ingress-Proxy kommt (METR_INGRESS=on), sonst None."""
     if not konfig.ingress_an():
         return None
     client = scope.get("client") or (None, None)
@@ -258,8 +258,8 @@ async def _antwort(send, status: int, text: str, extra: list | None = None):
 
 
 class Schutz:
-    """1) Eigener Eingangs-Port (EINGANG_PORT_INTERN): dort nur /eingang/*.
-    2) LOGIN=an: /api/* nur mit gültiger Sitzung; vor dem Passwortwechsel nur die Anmeldung.
+    """1) Eigener Eingangs-Port (METR_INGEST_PORT_INTERNAL): dort nur /eingang/*.
+    2) METR_LOGIN=on: /api/* nur mit gültiger Sitzung; vor dem Passwortwechsel nur die Anmeldung.
        Schreibende Anfragen mit fremdem Origin werden abgewiesen (zusätzlich zu SameSite=Strict)."""
 
     def __init__(self, app):

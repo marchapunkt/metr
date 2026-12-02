@@ -106,7 +106,7 @@ BAUM_TOPICS = ["home/living-room/humidity", "home/bedroom/temperature", "home/be
 
 
 def init(a):
-    os.environ["DB_URL"] = a.db
+    os.environ["METR_DB_URL"] = a.db
     from app import db, geheim
     db.zuruecksetzen()
     db.anwenden()

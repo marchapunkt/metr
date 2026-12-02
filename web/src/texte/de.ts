@@ -25,7 +25,7 @@ export const T_DE = {
   pwGeaendert: "Passwort geändert. Andere Sitzungen sind abgemeldet.",
   // System › Zugang
   zugangTitel: "Anmeldung",
-  zugangAus: "Die Anmeldung ist ausgeschaltet (LOGIN=aus). Schutz ist das Netz, in dem die Oberfläche erreichbar ist.",
+  zugangAus: "Die Anmeldung ist ausgeschaltet (METR_LOGIN=off). Schutz ist das Netz, in dem die Oberfläche erreichbar ist.",
   angemeldetAls: (n: string) => `Angemeldet als ${n}.`,
   pwAendern: "Passwort ändern",
   // System › Version und Update
@@ -46,7 +46,7 @@ export const T_DE = {
   // System › MCP
   mcpTitel: "Agenten (MCP)",
   mcpText: "Über MCP lesen KI-Agenten die aufgezeichneten Werte und dürfen Aufzeichnungen und Diagramme anlegen. Löschen können sie nichts.",
-  mcpOffen: "MCP ist an und braucht keinen Schlüssel (MCP_OHNE_TOKEN). Schutz ist das Netz.",
+  mcpOffen: "MCP ist an und braucht keinen Schlüssel (METR_MCP_NO_TOKEN). Schutz ist das Netz.",
   mcpAn: "MCP ist an. Agenten brauchen den Zugangsschlüssel.",
   mcpAus: "MCP ist aus.",
   mcpEinschalten: "Einschalten",

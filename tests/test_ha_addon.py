@@ -1,6 +1,6 @@
 """Home-Assistant-Add-on (homeassistant/): Dateien und config.yaml gegen das Add-on-Schema (eigene Prüfung, dazu der
-offizielle Linter, wenn ADDON_LINTER auf app-linter zeigt), dann das Image mit simuliertem Supervisor (nur mit
-TEST_ADDON_BILD): eigenes Docker-Netz wie hassio (172.30.32.0/23), Attrappe auf 172.30.32.2 als Supervisor
+offizielle Linter, wenn METR_TEST_ADDON_LINTER auf app-linter zeigt), dann das Image mit simuliertem Supervisor (nur mit
+METR_TEST_ADDON_IMAGE): eigenes Docker-Netz wie hassio (172.30.32.0/23), Attrappe auf 172.30.32.2 als Supervisor
 (/core/websocket, /core/api/config) und Ingress-Proxy, Add-on auf 172.30.32.10.
 
 Nur auf echtem Home Assistant OS prüfbar (siehe DOCS.md und Bericht): Bau durch den Supervisor auf dem Gerät, Ingress
@@ -99,23 +99,23 @@ def test_dockerfile_und_start():
     assert "HEALTHCHECK" in DOCKERFILE and "/api/anmeldung" in DOCKERFILE
     # Start: Datenbank nur am Socket, Collector nur lokal, Dienste nie als root, Ingress und Supervisor-Quelle an
     assert "listen_addresses=''" in RUN and "--auth-host=reject" in RUN
-    for teil in ("COLLECTOR_BIND=127.0.0.1", "INGRESS=an", "HA_SUPERVISOR=an", "LOGIN=an", "MCP_OHNE_TOKEN=aus",
-                 "UPDATE_PRUEFEN=aus", "gosu 10010:10010", "wait -n", "/data/options.json"):
+    for teil in ("METR_COLLECTOR_BIND=127.0.0.1", "METR_INGRESS=on", "METR_HA_SUPERVISOR=on", "METR_LOGIN=on", "METR_MCP_NO_TOKEN=off",
+                 "METR_UPDATE_CHECK=off", "gosu 10010:10010", "wait -n", "/data/options.json"):
         assert teil in RUN, teil
     r = subprocess.run(["bash", "-n", str(ADDON / "run.sh")], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
 
 
-@pytest.mark.skipif(not os.environ.get("ADDON_LINTER"), reason="ADDON_LINTER nicht gesetzt (app-linter von frenck/action-addon-linter)")
+@pytest.mark.skipif(not os.environ.get("METR_TEST_ADDON_LINTER"), reason="METR_TEST_ADDON_LINTER nicht gesetzt (app-linter von frenck/action-addon-linter)")
 def test_offizieller_linter():
-    r = subprocess.run([os.environ["ADDON_LINTER"], "--format", "text", str(ADDON)], capture_output=True, text=True, timeout=60)
+    r = subprocess.run([os.environ["METR_TEST_ADDON_LINTER"], "--format", "text", str(ADDON)], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and "No problems found" in r.stdout, r.stdout + r.stderr
 
 
 # ---------- Image mit simuliertem Supervisor ----------
-BILD = os.environ.get("TEST_ADDON_BILD", "")
-P = os.environ.get("MQTTSTAT_TEST_PRAEFIX", "mqttstat-test")
-D = os.environ.get("MQTTSTAT_TEST_DOCKER", "sudo -n docker").split()
+BILD = os.environ.get("METR_TEST_ADDON_IMAGE", "")
+P = os.environ.get("METR_TEST_PREFIX", "mqttstat-test")
+D = os.environ.get("METR_TEST_DOCKER", "sudo -n docker").split()
 TOKEN = "supervisortoken." + "f00d" * 12
 PROXY, ADDON_IP, NETZ = "172.30.32.2", "172.30.32.10", f"{P}-hassio"
 INGRESS = f"http://{PROXY}:8099/api/hassio_ingress/testsitzung"
@@ -131,7 +131,7 @@ def docker(*a, pruefen=True, timeout=120):
 @pytest.fixture(scope="module")
 def addon(tmp_path_factory):
     if not BILD:
-        pytest.skip("TEST_ADDON_BILD nicht gesetzt (Add-on-Image bauen: tests/run.sh ha mit MQTTSTAT_TEST_ADDON=1)")
+        pytest.skip("METR_TEST_ADDON_IMAGE nicht gesetzt (Add-on-Image bauen: tests/run.sh ha mit METR_TEST_ADDON=1)")
     daten = tmp_path_factory.mktemp("addon-daten")
     (daten / "options.json").write_text(json.dumps({"sprache": "auto", "mcp": False}))
     namen = [f"{P}-supervisor", f"{P}-addon"]

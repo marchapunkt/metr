@@ -1,7 +1,10 @@
 """Grund-API: Broker, Status, Topic-Baum (aus dem RAM des Collectors), Auswahl, Reihen."""
 import json
+import logging
 import os
 import re
+import threading
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from urllib.parse import urlencode
@@ -16,28 +19,64 @@ from pydantic import BaseModel, Field
 
 from .. import anmeldung, db, farben, geheim, konfig, mcp_server
 from . import eingang, homeassistant, system, zusatz
-from ..texte import PRODUKT, Sprache, t as T
+from ..texte import PRODUKT, Sprache, t as T, t_installation
 from ..collector import wert as w
 from ..zeit import berlin
 
+_log = logging.getLogger("app")
+_db_problem: tuple[str, dict] | None = None   # last failed database start check (shown in /api/status)
+
+
+def _db_setup() -> bool:
+    """Check the database server, then apply the schema and roles. On a problem: clear message in the log and in
+    /api/status instead of a crash loop; the caller retries."""
+    global _db_problem
+    problem = db.check()
+    if problem is None:
+        try:
+            db.anwenden(os.environ.get("METR_READER_PASSWORD"))
+            with db.verbinden() as k:
+                anmeldung.einrichten(k)
+                homeassistant.supervisor_quelle_sichern(k)   # nur im Add-on (METR_HA_SUPERVISOR=on)
+        except psycopg.Error as e:
+            problem = ("db_setup_failed", {"detail": db.clean_error(e)})
+    if problem and problem != _db_problem:
+        _log.error("Database: %s", t_installation(problem[0], **problem[1]))
+    elif not problem and _db_problem:
+        _log.info("Database: ready")
+    _db_problem = problem
+    return problem is None
+
+
+def _db_retry(stop: threading.Event) -> None:
+    while not _db_setup():
+        if stop.wait(15):
+            return
+
+
 @asynccontextmanager
 async def _lebenszyklus(a):
-    if os.environ.get("MQTT_SCHEMA_ANWENDEN", "1") == "1":
-        db.warten(120)
-        db.anwenden(os.environ.get("LESER_PASSWORT"))
-        with db.verbinden() as k:
-            anmeldung.einrichten(k)
-            homeassistant.supervisor_quelle_sichern(k)   # nur im Add-on (HA_SUPERVISOR=an)
+    a.state.db_retry_stop = threading.Event()   # ends the retry when the app stops
+    if os.environ.get("METR_APPLY_SCHEMA", "1") == "1":
+        try:
+            db.warten(20)   # bundled database: may still be starting
+        except psycopg.OperationalError:
+            pass
+        if not _db_setup():
+            threading.Thread(target=_db_retry, args=(a.state.db_retry_stop,), daemon=True).start()
     a.state.mcp = mcp_server.http_app()
-    async with a.state.mcp.router.lifespan_context(a.state.mcp):  # startet den MCP-Sitzungsverwalter
-        yield
+    try:
+        async with a.state.mcp.router.lifespan_context(a.state.mcp):  # startet den MCP-Sitzungsverwalter
+            yield
+    finally:
+        a.state.db_retry_stop.set()
 
 
 app = FastAPI(title=PRODUKT, docs_url=None, redoc_url=None, lifespan=_lebenszyklus)
 
 
 class _McpWeiter:
-    """MCP unter /mcp. MCP_OHNE_TOKEN=ja: offen (Schutz ist die Netzgrenze, Host-Prüfung an). Sonst nur, wenn in den
+    """MCP unter /mcp. METR_MCP_NO_TOKEN=on: offen (Schutz ist die Netzgrenze, Host-Prüfung an). Sonst nur, wenn in den
     Einstellungen eingeschaltet, und nur mit dem Zugangsschlüssel als Bearer-Token."""
     async def __call__(self, scope, receive, send):
         from starlette.responses import JSONResponse, PlainTextResponse
@@ -65,7 +104,7 @@ FELD = re.compile(r"^[A-Za-z0-9_.\-]{0,200}$")
 
 
 def collector(pfad: str):
-    url = os.environ.get("COLLECTOR_URL", "http://mqtt-statistik-collector:8096")
+    url = os.environ.get("METR_COLLECTOR_URL", "http://mqtt-statistik-collector:8096")
     try:
         r = httpx.get(url + pfad, timeout=3)
         return r.status_code, r.json()
@@ -153,7 +192,8 @@ def status():
         dbs = "ok"
     except psycopg.Error:
         dbs = "fehler"
-    return {"app": "ok", "datenbank": dbs, "collector": "ok" if c else "nicht erreichbar",
+    return {"app": "ok", "datenbank": dbs,
+            "datenbank_problem": T(_db_problem[0], **_db_problem[1]) if _db_problem else None, "collector": "ok" if c else "nicht erreichbar",
             "schluessel_vorhanden": geheim.vorhanden(), "schluessel_modus_ok": geheim.modus_ok(),
             "brokers": _alle_status(c),
             # verworfen: Collector (Text, Fehler, Zähler-Ausreißer) plus Zähler-Ausreißer des HTTP-Eingangs
@@ -571,9 +611,9 @@ app.include_router(eingang.router)
 app.include_router(homeassistant.router)
 app.include_router(anmeldung.router)
 app.include_router(system.router)
-app.add_middleware(anmeldung.Schutz)   # Login (LOGIN=an) und eigener Eingangs-Port; /eingang und /mcp schützen sich selbst
+app.add_middleware(anmeldung.Schutz)   # Login (METR_LOGIN=on) und eigener Eingangs-Port; /eingang und /mcp schützen sich selbst
 app.add_middleware(Sprache)            # zuletzt hinzugefügt = außen: Sprache je Anfrage, auch für die Texte von Schutz
-_WEB = os.environ.get("WEB_DIST", "/srv/web/dist")
+_WEB = os.environ.get("METR_WEB_DIST", "/srv/web/dist")
 if os.path.isdir(_WEB):   # zuletzt, damit /api und /mcp Vorrang haben
     from fastapi.responses import HTMLResponse
     from fastapi.staticfiles import StaticFiles

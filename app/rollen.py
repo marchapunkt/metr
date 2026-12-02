@@ -68,6 +68,8 @@ END $$
 def agent_einrichten(c: psycopg.Connection, passwort: str | None) -> None:
     if not c.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (ROLLE,)).fetchone():
         c.execute(sql.SQL("CREATE ROLE {} NOLOGIN").format(sql.Identifier(ROLLE)))
+        from .db import role_mark
+        role_mark(c, ROLLE)
     if passwort:
         c.execute(sql.SQL("ALTER ROLE {} LOGIN PASSWORD {}").format(sql.Identifier(ROLLE), sql.Literal(passwort)))
     for g in _RECHTE:

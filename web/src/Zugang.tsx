@@ -8,7 +8,7 @@ import { Logo } from "./Logo";
 export interface Anmeldung { login: boolean; angemeldet: boolean; benutzer: string | null; muss_wechseln: boolean; /** angemeldet über Home-Assistant-Ingress */ ingress?: boolean }
 export const PW_MIN = 10;
 
-/** Tor vor der Anwendung: Anmeldung (LOGIN=an), erzwungener Passwortwechsel, dann Zeitzone laden und die App zeigen. */
+/** Tor vor der Anwendung: Anmeldung (METR_LOGIN=on), erzwungener Passwortwechsel, dann Zeitzone laden und die App zeigen. */
 export function Zugang({ children }: { children: (a: Anmeldung, neu: () => void) => ReactNode }) {
   const [a, setA] = useState<Anmeldung | null>(null);
   const [bereit, setBereit] = useState(false);

@@ -1,6 +1,6 @@
 """Einmalige lesende Probe: abonniert '#' und zählt Topics. Veröffentlicht nichts, speichert nichts.
 Aufruf: python -m app.collector.entdecken --broker host:port --sekunden 30 [--benutzer U]
-Passwort nur über die Umgebungsvariable ENTDECKEN_PASSWORT."""
+Passwort nur über die Umgebungsvariable METR_DISCOVERY_PASSWORD."""
 import argparse
 import os
 import sys
@@ -23,7 +23,7 @@ def main(argv=None) -> int:
 
     c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"mqtt-statistik-probe-{os.getpid()}")
     if a.benutzer:
-        c.username_pw_set(a.benutzer, os.environ.get("ENTDECKEN_PASSWORT"))
+        c.username_pw_set(a.benutzer, os.environ.get("METR_DISCOVERY_PASSWORD"))
 
     def on_connect(cl, ud, fl, rc, pr=None):
         zustand["rc"] = rc

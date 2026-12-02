@@ -27,9 +27,9 @@ def fremd(frisch, monkeypatch):
     from fastapi.testclient import TestClient
     from app import anmeldung, db
     from app.api.main import app
-    monkeypatch.setenv("LOGIN", "an")
-    monkeypatch.setenv("MCP_OHNE_TOKEN", "aus")
-    monkeypatch.setenv("BASIS_URL", "http://rechner.example:8095")
+    monkeypatch.setenv("METR_LOGIN", "on")
+    monkeypatch.setenv("METR_MCP_NO_TOKEN", "off")
+    monkeypatch.setenv("METR_BASE_URL", "http://rechner.example:8095")
     anmeldung.sperre.fehler.clear()
     with db.verbinden() as k:
         anmeldung.einrichten(k)
@@ -100,16 +100,16 @@ def test_fremde_herkunft_abgewiesen(fremd):
 
 
 def test_login_aus_wie_bisher(fremd, monkeypatch):
-    monkeypatch.setenv("LOGIN", "aus")
+    monkeypatch.setenv("METR_LOGIN", "off")
     assert fremd.get("/api/reihen").status_code == 200
     assert fremd.get("/api/anmeldung").json()["login"] is False
     assert fremd.post("/api/anmeldung/passwort", json={"alt": "a", "neu": NEU_PW}).status_code == 409
 
 
 def test_eingang_und_oberflaeche_ausserhalb_des_logins(fremd, monkeypatch):
-    monkeypatch.setenv("LOGIN", "aus")
+    monkeypatch.setenv("METR_LOGIN", "off")
     q = fremd.post("/api/eingang/quellen", json={"name": "Gerät", "erlaubte_ips": ["192.0.2.7"]})
-    monkeypatch.setenv("LOGIN", "an")
+    monkeypatch.setenv("METR_LOGIN", "on")
     s = q.json()["schluessel"]
     # Absender des Testclients ist nicht erlaubt: 403 vom Eingang selbst, nicht 401 vom Login
     assert fremd.get(f"/eingang/{s}/a?wert=1").status_code == 403
@@ -152,8 +152,8 @@ def test_mcp_standard_aus_dann_nur_mit_schluessel(fremd):
 def test_mcp_ohne_token_per_umgebung(frisch, monkeypatch):
     from fastapi.testclient import TestClient
     from app.api.main import app
-    monkeypatch.setenv("MCP_OHNE_TOKEN", "ja")
-    monkeypatch.setenv("MCP_HOSTS", "statistik.example:3563")
+    monkeypatch.setenv("METR_MCP_NO_TOKEN", "on")
+    monkeypatch.setenv("METR_MCP_HOSTS", "statistik.example:3563")
     with TestClient(app) as cl:
         h = dict(HEADER, Host="statistik.example:3563")
         assert cl.post("/mcp", headers=h, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).status_code == 200
@@ -166,30 +166,29 @@ def test_mcp_ohne_token_per_umgebung(frisch, monkeypatch):
 # ---------- Basis-URL und Zeitzone ----------
 def test_basis_url_in_links(monkeypatch):
     from app import mcp_schreiben
-    monkeypatch.setenv("BASIS_URL", "http://mein-pc.example:9000/")
+    monkeypatch.setenv("METR_BASE_URL", "http://mein-pc.example:9000/")
     assert mcp_schreiben._link(7, "24h") == "http://mein-pc.example:9000/#/dashboard/7?zeitraum=24h"
-    monkeypatch.delenv("BASIS_URL")
-    monkeypatch.delenv("MQTT_STATISTIK_LINK", raising=False)
-    monkeypatch.setenv("PORT", "8123")
+    monkeypatch.delenv("METR_BASE_URL")
+    monkeypatch.setenv("METR_PORT", "8123")
     assert mcp_schreiben._link(1) == "http://localhost:8123/#/dashboard/1"
 
 
 def test_eingang_adresse_aus_basis_url_und_port(monkeypatch):
     from app import konfig
     from app.api import eingang
-    monkeypatch.delenv("EINGANG_ADRESSE", raising=False)
-    monkeypatch.setenv("BASIS_URL", "http://192.0.2.20:8095")
-    monkeypatch.setenv("EINGANG_PORT", "8098")
+    monkeypatch.delenv("METR_INGEST_URL", raising=False)
+    monkeypatch.setenv("METR_BASE_URL", "http://192.0.2.20:8095")
+    monkeypatch.setenv("METR_INGEST_PORT", "8098")
     assert eingang.beispiel("abc")["url"] == "http://192.0.2.20:8098/eingang/abc/<name>?wert=<v>"
-    monkeypatch.setenv("EINGANG_STANDARD_IPS", "")
+    monkeypatch.setenv("METR_INGEST_DEFAULT_IPS", "")
     assert konfig.eingang_standard_ips() == []
 
 
 def test_zeitzone_in_schema(monkeypatch):
     from app import db
-    monkeypatch.setenv("ZEITZONE", "America/New_York")
+    monkeypatch.setenv("METR_TIMEZONE", "America/New_York")
     assert any("'America/New_York'" in a for a in db.anweisungen())
-    monkeypatch.setenv("ZEITZONE", "Kein/Ort")
+    monkeypatch.setenv("METR_TIMEZONE", "Kein/Ort")
     with pytest.raises(Exception):
         db.anweisungen()
 
@@ -197,7 +196,7 @@ def test_zeitzone_in_schema(monkeypatch):
 # ---------- Eigener Eingangs-Port ----------
 def test_eingangs_port_nur_eingang(frisch, monkeypatch, tmp_path, schluessel):
     port, ep = freier_port(), freier_port()
-    env = dict(os.environ, PORT=str(port), EINGANG_PORT_INTERN=str(ep), LOGIN="an", MQTT_SCHLUESSEL=str(schluessel))
+    env = dict(os.environ, METR_PORT=str(port), METR_INGEST_PORT_INTERNAL=str(ep), METR_LOGIN="on", METR_SECRET_KEY_FILE=str(schluessel))
     log = open(tmp_path / "app.log", "wb")
     p = subprocess.Popen([sys.executable, "-m", "app.start"], cwd=PROJEKT, env=env, stdout=log, stderr=subprocess.STDOUT)
     try:
@@ -245,9 +244,9 @@ def test_update_pruefung_mit_attrappe(fremd, monkeypatch):
         aufrufe.append((url, kw))
         return _Antwort(200, {"tag_name": "v1.4.0", "html_url": "https://github.com/x/y/releases/tag/v1.4.0", "body": "Neu"})
     monkeypatch.setattr(system.httpx, "get", get)
-    monkeypatch.setenv("MQTT_STATISTIK_VERSION", "1.3.2")
-    monkeypatch.setenv("UPDATE_PRUEFEN", "an")
-    monkeypatch.setenv("UPDATE_REPO", "beispiel/metr-telemetry")
+    monkeypatch.setenv("METR_BUILD_VERSION", "1.3.2")
+    monkeypatch.setenv("METR_UPDATE_CHECK", "on")
+    monkeypatch.setenv("METR_UPDATE_REPO", "beispiel/metr-telemetry")
     system._stand.update(zeit=0.0)
     d = fremd.get("/api/update").json()
     assert d["verfuegbar"] is True and d["neueste"] == "1.4.0" and d["aktuell"] == "1.3.2" and d["knopf"] is False
@@ -256,14 +255,14 @@ def test_update_pruefung_mit_attrappe(fremd, monkeypatch):
     assert set(kw["headers"]) == {"Accept", "User-Agent"} and "1.3.2" not in json.dumps(kw)   # keine Daten außer der Anfrage
     fremd.get("/api/update")
     assert len(aufrufe) == 1                                    # zwischengespeichert (6 h)
-    monkeypatch.setenv("MQTT_STATISTIK_VERSION", "1.4.0")
+    monkeypatch.setenv("METR_BUILD_VERSION", "1.4.0")
     assert fremd.get("/api/update").json()["verfuegbar"] is False
     # abgeschaltet: keine Anfrage
-    monkeypatch.setenv("UPDATE_PRUEFEN", "aus")
+    monkeypatch.setenv("METR_UPDATE_CHECK", "off")
     system._stand.update(zeit=0.0)
     assert fremd.get("/api/update").json()["pruefen"] is False and len(aufrufe) == 1
     assert konfig.update_repo() == "beispiel/metr-telemetry"
-    monkeypatch.setenv("UPDATE_REPO", "../boese")
+    monkeypatch.setenv("METR_UPDATE_REPO", "../boese")
     assert konfig.update_repo() == ""
     # ohne Updater: Knopf liefert 409 mit Hinweis auf das manuelle Update
     r = fremd.post("/api/update")
@@ -287,8 +286,8 @@ def updater(tmp_path, monkeypatch):
     (bin_ / "docker").write_text(f"#!/bin/sh\necho \"$@\" >> {protokoll}\nsleep 0.3\n")
     (bin_ / "docker").chmod(0o755)
     port, token = freier_port(), "u" * 48
-    env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", PROJEKT="metr-test", INSTALL_VERZEICHNIS="/srv/metr",
-               UPDATER_TOKEN=token, UPDATER_PORT=str(port))
+    env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", METR_COMPOSE_PROJECT="metr-test", METR_INSTALL_DIR="/srv/metr",
+               METR_UPDATER_TOKEN=token, METR_UPDATER_PORT=str(port))
     p = subprocess.Popen([sys.executable, str(PROJEKT / "updater" / "updater.py")], env=env,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -326,7 +325,7 @@ def test_updater_grenzen(updater):
         time.sleep(0.2)
     st = anfrage("GET", "/stand")[1]
     assert st["ergebnis"] == "ok"
-    basis = "compose -p metr-test --project-directory /srv/metr -f /srv/metr/docker-compose.yml"
+    basis = "compose -p metr-test --project-directory /srv/metr -f /install/docker-compose.yml --env-file /install/.env"
     assert protokoll.read_text().splitlines() == [
         f"{basis} exec -T sicherung python -m app.sicherung jetzt vor-update",
         f"{basis} pull app collector sicherung",
@@ -335,7 +334,7 @@ def test_updater_grenzen(updater):
 
 
 def test_updater_ohne_projekt_tut_nichts(tmp_path):
-    env = dict(os.environ, PROJEKT="Boese Projekt; rm", INSTALL_VERZEICHNIS="/x", UPDATER_TOKEN="t" * 40)
+    env = dict(os.environ, METR_COMPOSE_PROJECT="Boese Projekt; rm", METR_INSTALL_DIR="/x", METR_UPDATER_TOKEN="t" * 40)
     code = "import importlib.util,sys;s=importlib.util.spec_from_file_location('u',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);print(len(m.SCHRITTE))"
     r = subprocess.run([sys.executable, "-c", code, str(PROJEKT / "updater" / "updater.py")], env=env, capture_output=True, text=True)
     assert r.stdout.strip() == "0", r.stderr
@@ -348,7 +347,7 @@ def test_sicherung_behaelt_die_letzten(tmp_path, monkeypatch):
     (bin_ / "pg_dump").write_text("#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = -f ] && echo dump > \"$2\"; shift; done\n")
     (bin_ / "pg_dump").chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_}:{os.environ['PATH']}")
-    monkeypatch.setenv("SICHERUNG_ORDNER", str(tmp_path / "s"))
+    monkeypatch.setenv("METR_BACKUP_DIR", str(tmp_path / "s"))
     from app import sicherung
     for i in range(5):
         (tmp_path / "s").mkdir(exist_ok=True)
@@ -389,7 +388,7 @@ def test_sprache_aus_kopfzeile_und_parameter(fremd, monkeypatch):
     assert texte.sprache_aus_kopf("de-DE,de;q=0.9,en;q=0.8") == "de"
     assert texte.sprache_aus_kopf("fr;q=0.9, en;q=0.5") == "en"
     assert texte.sprache_aus_kopf("fr") is None
-    monkeypatch.setenv("SPRACHE", "de")
+    monkeypatch.setenv("METR_LANGUAGE", "de")
     f = lambda **kw: fremd.post("/api/anmeldung", json={"name": "x", "passwort": "y"}, **kw)   # noqa: E731
     en = f(headers={"Accept-Language": "en-US,en;q=0.9"}).json()["detail"]
     de = f(headers={"Accept-Language": "de"}).json()["detail"]
@@ -398,7 +397,7 @@ def test_sprache_aus_kopfzeile_und_parameter(fremd, monkeypatch):
     # Query-Parameter sprache hat Vorrang vor Accept-Language
     r = fremd.post("/api/anmeldung?sprache=en", json={"name": "x", "passwort": "y"}, headers={"Accept-Language": "de"})
     assert r.json()["detail"] == en
-    monkeypatch.setenv("SPRACHE", "")
+    monkeypatch.setenv("METR_LANGUAGE", "")
     assert f().json()["detail"] == en    # ohne Angabe: Englisch
     assert texte.t_installation("anmeldung_falsch") == en
 
@@ -407,9 +406,9 @@ def test_info_liefert_installationssprache(frisch, monkeypatch):
     from fastapi.testclient import TestClient
     from app.api.main import app
     with TestClient(app) as cl:
-        monkeypatch.setenv("SPRACHE", "en")
+        monkeypatch.setenv("METR_LANGUAGE", "en")
         assert cl.get("/api/info").json()["sprache"] == "en"
-        monkeypatch.setenv("SPRACHE", "")
+        monkeypatch.setenv("METR_LANGUAGE", "")
         assert cl.get("/api/info").json()["sprache"] == ""
 
 
@@ -470,10 +469,10 @@ def test_csv_trenner_und_dezimal_nach_sprache(api):
 
 
 def test_install_skript_sprache():
-    """install.sh: SPRACHE oder LANG wählt die Sprache. Getestet wird nur der Textblock (die Installation selbst braucht Docker)."""
+    """install.sh: METR_LANGUAGE oder LANG wählt die Sprache. Getestet wird nur der Textblock (die Installation selbst braucht Docker)."""
     quelltext = (PROJEKT / "paket" / "install.sh").read_text(encoding="utf-8")
     block = quelltext[quelltext.index("# ---------- Texte"):quelltext.index("melde() {")]
-    assert "SPRACHE=$SPRACHE" in quelltext   # steht in der erzeugten .env
+    assert "METR_LANGUAGE=$METR_LANGUAGE" in quelltext   # steht in der erzeugten .env
     # Beide Sprachen definieren dieselben T_-Variablen
     de, en = block.split("\nelse\n")
     namen = lambda t: sorted({z.split("=")[0] for z in t.splitlines() if z.startswith("T_")})   # noqa: E731
@@ -481,12 +480,12 @@ def test_install_skript_sprache():
 
     def lauf(**umgebung):
         env = {"PATH": os.environ["PATH"], **umgebung}
-        r = subprocess.run(["bash", "-c", 'PRODUKT=x\n' + block + '\necho "$SPRACHE|$T_FERTIG"'], env=env, capture_output=True, text=True)
+        r = subprocess.run(["bash", "-c", 'PRODUKT=x\n' + block + '\necho "$METR_LANGUAGE|$T_FERTIG"'], env=env, capture_output=True, text=True)
         assert r.returncode == 0, r.stderr
         return r.stdout.strip()
-    assert lauf(SPRACHE="en", LANG="de_DE.UTF-8") == "en|Done."
-    assert lauf(SPRACHE="DE") == "de|Fertig."
+    assert lauf(METR_LANGUAGE="en", LANG="de_DE.UTF-8") == "en|Done."
+    assert lauf(METR_LANGUAGE="DE") == "de|Fertig."
     assert lauf(LANG="de_DE.UTF-8") == "de|Fertig."
     assert lauf(LANG="C", LC_ALL="fr_FR.UTF-8") == "en|Done."
-    assert lauf(SPRACHE="xx", LANG="de_AT.UTF-8") == "de|Fertig."
+    assert lauf(METR_LANGUAGE="xx", LANG="de_AT.UTF-8") == "de|Fertig."
     assert lauf() == "en|Done."

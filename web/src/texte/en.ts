@@ -25,7 +25,7 @@ export const T_EN: Texte = {
   pwGeaendert: "Password changed. Other sessions are signed out.",
   // System › Access
   zugangTitel: "Sign-in",
-  zugangAus: "Sign-in is turned off (LOGIN=aus). The network in which the interface is reachable is the protection.",
+  zugangAus: "Sign-in is turned off (METR_LOGIN=off). The network in which the interface is reachable is the protection.",
   angemeldetAls: (n: string) => `Signed in as ${n}.`,
   pwAendern: "Change password",
   // System › Version and update
@@ -46,7 +46,7 @@ export const T_EN: Texte = {
   // System › MCP
   mcpTitel: "Agents (MCP)",
   mcpText: "Through MCP, AI agents read the recorded values and may create recordings and charts. They cannot delete anything.",
-  mcpOffen: "MCP is on and needs no key (MCP_OHNE_TOKEN). The network is the protection.",
+  mcpOffen: "MCP is on and needs no key (METR_MCP_NO_TOKEN). The network is the protection.",
   mcpAn: "MCP is on. Agents need the access key.",
   mcpAus: "MCP is off.",
   mcpEinschalten: "Turn on",

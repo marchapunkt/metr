@@ -7,14 +7,15 @@
 #   4. Version 0.9.1 bauen und in die Registry legen; Update per Knopf; App meldet 0.9.1, Daten sind noch da
 #   5. alles Eigene entfernen (Projekt, Volumes, Testcontainer, Images, Ordner) – auch bei Fehlern
 # Aufruf im Projektordner (oder im exportierten Repo): bash tests/e2e_frischinstallation.sh
-# Einstellbar: E2E_PROJEKT (metr-e2e), E2E_PORT (18095), E2E_EINGANG_PORT (18098), E2E_REGISTRY_PORT (15000),
-# DOCKER ("docker" oder "sudo -n docker"). Fremde Container und Projekte werden nie angefasst (nur Namen mit E2E_PROJEKT).
+# Einstellbar: METR_E2E_PROJECT (metr-e2e), METR_E2E_PORT (18095), METR_E2E_INGEST_PORT (18098), METR_E2E_REGISTRY_PORT (15000),
+# METR_TEST_DOCKER ("docker" oder "sudo -n docker"). Fremde Container und Projekte werden nie angefasst (nur Namen mit METR_E2E_PROJECT).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 QUELLE="$PWD"
-P="${E2E_PROJEKT:-metr-e2e}"; case "$P" in *e2e*) ;; *) echo "E2E_PROJEKT muss e2e enthalten"; exit 2;; esac
-PORT="${E2E_PORT:-18095}"; EPORT="${E2E_EINGANG_PORT:-18098}"; RPORT="${E2E_REGISTRY_PORT:-15000}"
-if [ -z "${DOCKER:-}" ]; then if docker info >/dev/null 2>&1; then DOCKER=docker; else DOCKER="sudo -n docker"; fi; fi
+P="${METR_E2E_PROJECT:-metr-e2e}"; case "$P" in *e2e*) ;; *) echo "METR_E2E_PROJECT muss e2e enthalten"; exit 2;; esac
+PORT="${METR_E2E_PORT:-18095}"; EPORT="${METR_E2E_INGEST_PORT:-18098}"; RPORT="${METR_E2E_REGISTRY_PORT:-15000}"
+DOCKER="${METR_TEST_DOCKER:-}"
+if [ -z "$DOCKER" ]; then if docker info >/dev/null 2>&1; then DOCKER=docker; else DOCKER="sudo -n docker"; fi; fi
 D=($DOCKER)
 REG="127.0.0.1:$RPORT"
 IMG="$REG/$P-app"; UIMG="$REG/$P-updater"
@@ -26,7 +27,7 @@ aufraeumen() {
   log "Aufräumen (nur $P)"
   if [ -f "$ZIEL/docker-compose.yml" ]; then (cd "$ZIEL" && "${D[@]}" compose -p "$P" down -v --remove-orphans >/dev/null 2>&1 || true); fi
   "${D[@]}" rm -f "$P-mosquitto" "$P-registry" >/dev/null 2>&1 || true
-  # geheim/ gehört UID 10010 und sicherung/ ggf. root: mit dem eigenen Image löschen
+  # backups/ kann Dateien anderer Benutzer enthalten: mit dem eigenen Image löschen
   "${D[@]}" run --rm --user 0 --network none --entrypoint rm -v "$ARBEIT:/a" "$IMG:test" -rf /a/installation >/dev/null 2>&1 || true
   "${D[@]}" image rm -f "$IMG:test" "$UIMG:test" "$P-app:0.9.0" "$P-app:0.9.1" "$P-updater:0.9.0" >/dev/null 2>&1 || true
   rm -rf "$ARBEIT"
@@ -53,12 +54,13 @@ log "Installation mit install.sh"
 mkdir -p "$ARBEIT/paket"
 # Platzhalter getrennt geschrieben, damit export.sh sie hier nicht ersetzt (im Export ist install.sh schon ersetzt: dann ohne Wirkung)
 sed "s/__PRODUKT""__/metr-telemetry/g; s/__OWNER""__/beispiel/g; s/__ANZEIGE""__/METR/g" paket/install.sh > "$ARBEIT/paket/install.sh"
-cp paket/docker-compose.yml "$ARBEIT/paket/"
-ZIEL="$ZIEL" PROJEKT="$P" PORT="$PORT" EINGANG_PORT="$EPORT" VERSION=test IMAGE="$IMG" UPDATER_IMAGE="$UIMG" \
-  QUELLE="$ARBEIT/paket" bash "$ARBEIT/paket/install.sh"
+cp paket/docker-compose.yml paket/.env.example "$ARBEIT/paket/"
+METR_DIR="$ZIEL" METR_PROJECT="$P" METR_PORT="$PORT" METR_INGEST_PORT="$EPORT" METR_VERSION=test METR_IMAGE="$IMG" \
+  METR_UPDATER_IMAGE="$UIMG" METR_SOURCE="$ARBEIT/paket" bash "$ARBEIT/paket/install.sh"
 "${D[@]}" network connect --alias mosquitto "${P}_default" "$P-mosquitto"
 stat -c '%a %U' "$ZIEL/.env" | grep -q '^600 ' || { echo "FEHLER: .env nicht 600"; exit 1; }
-ls -ld "$ZIEL/sicherung" >/dev/null
+ls -ld "$ZIEL/backups" >/dev/null
+grep -q "^METR_SECRET_KEY=.\{44\}$" "$ZIEL/.env" || { echo "FEHLER: METR_SECRET_KEY fehlt in .env"; exit 1; }
 
 log "Ablauf 1 (Version 0.9.0)"
 python3 -I tests/e2e_ablauf.py --url "http://127.0.0.1:$PORT" --eingang "http://127.0.0.1:$EPORT" --version 0.9.0 \

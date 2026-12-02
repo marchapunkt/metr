@@ -1,9 +1,9 @@
 """System-API: Version und Einstellungen der Installation, Update-Prüfung und Update per Knopf, MCP-Zugang.
 
-Update-Prüfung: eine GET-Anfrage an die GitHub-Releases-API (https://api.github.com/repos/<UPDATE_REPO>/releases/latest),
-höchstens alle 6 Stunden, abschaltbar mit UPDATE_PRUEFEN=aus. Gesendet wird nur die Anfrage selbst (kein Zähler,
+Update-Prüfung: eine GET-Anfrage an die GitHub-Releases-API (https://api.github.com/repos/<METR_UPDATE_REPO>/releases/latest),
+höchstens alle 6 Stunden, abschaltbar mit METR_UPDATE_CHECK=off. Gesendet wird nur die Anfrage selbst (kein Zähler,
 keine Kennung, keine Version). Aktualisieren übernimmt der Updater-Dienst im Compose (updater/updater.py);
-die App kennt nur seine Adresse und den gemeinsamen Schlüssel (UPDATER_URL, UPDATER_TOKEN).
+die App kennt nur seine Adresse und den gemeinsamen Schlüssel (METR_UPDATER_URL, METR_UPDATER_TOKEN).
 """
 import hashlib
 import hmac

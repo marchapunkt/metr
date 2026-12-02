@@ -54,7 +54,7 @@ class AnmeldungFehler(Exception):
 def ws_url(url: str) -> str:
     """Adresse der WebSocket-API: http(s)://host[:port][/pfad] -> ws(s)://…/api/websocket; Supervisor: /core/websocket."""
     u = url.rstrip("/")
-    if u == os.environ.get("HA_SUPERVISOR_URL", SUPERVISOR_URL).rstrip("/"):
+    if u == os.environ.get("METR_HA_SUPERVISOR_URL", SUPERVISOR_URL).rstrip("/"):
         return "ws" + u[4:] + "/websocket"
     if u.startswith("https://"):
         return "wss://" + u[8:] + "/api/websocket"

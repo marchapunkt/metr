@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # Wegwerf-Teststack (nur lokale, gepinnte Images). Aufruf: stack.sh up|restart|stop|start|down [db|mosquitto|homeassistant]
-# stack.sh ha: Home Assistant (offizielles Image, fester Tag) mit Demo-Integration auf 127.0.0.1:MQTTSTAT_TEST_HA_PORT
+# stack.sh ha: Home Assistant (offizielles Image, fester Tag) mit Demo-Integration auf 127.0.0.1:METR_TEST_HA_PORT
 # (Standard 58123), Konfiguration unter ${TMPDIR:-/tmp}/<Präfix>-ha-konfig; ohne Discovery-Integrationen (kein LAN-Scan).
 # Läuft mit sudo -n docker. Nur Container mit Präfix mqttstat-test.
-# Parallele Läufe (zweiter Worktree): MQTTSTAT_TEST_PRAEFIX (beginnt mit mqttstat-test), MQTTSTAT_TEST_DB_PORT,
-# MQTTSTAT_TEST_MQTT_PORT; run.sh leitet TEST_DB_URL und TEST_MQTT daraus ab.
+# Parallele Läufe (zweiter Worktree): METR_TEST_PREFIX (beginnt mit mqttstat-test), METR_TEST_DB_PORT,
+# METR_TEST_MQTT_PORT; run.sh leitet METR_TEST_DB_URL und METR_TEST_MQTT daraus ab.
 set -eu
-P="${MQTTSTAT_TEST_PRAEFIX:-mqttstat-test}"
+P="${METR_TEST_PREFIX:-mqttstat-test}"
 case "$P" in mqttstat-test*) ;; *) echo "Präfix muss mit mqttstat-test beginnen"; exit 2 ;; esac
-DBPORT="${MQTTSTAT_TEST_DB_PORT:-55432}"; MQPORT="${MQTTSTAT_TEST_MQTT_PORT:-51883}"
+DBPORT="${METR_TEST_DB_PORT:-55432}"; MQPORT="${METR_TEST_MQTT_PORT:-51883}"
 DBIMG="timescale/timescaledb:2.32.1-pg17"; DBID=2f5e6969faa5
 MQIMG="eclipse-mosquitto:2.0.23"; MQID=6a332cc7a8db
-HAIMG="ghcr.io/home-assistant/home-assistant:2026.11.3"; HAPORT="${MQTTSTAT_TEST_HA_PORT:-58123}"
+HAIMG="ghcr.io/home-assistant/home-assistant:2026.11.3"; HAPORT="${METR_TEST_HA_PORT:-58123}"
 HADIR="${TMPDIR:-/tmp}/$P-ha-konfig"
-D="${MQTTSTAT_TEST_DOCKER:-sudo -n docker}"   # CI: MQTTSTAT_TEST_DOCKER=docker
+D="${METR_TEST_DOCKER:-sudo -n docker}"   # CI: METR_TEST_DOCKER=docker
 CONF=/tmp/$P-mosquitto-$(id -u).conf
-pruefe() { [ "${MQTTSTAT_TEST_BILDER_PRUEFEN:-1}" = 0 ] && return 0; [ "$($D image inspect -f '{{.Id}}' "$1" | cut -c8-19)" = "$2" ] || { echo "Image $1 weicht ab"; exit 2; }; }
+pruefe() { [ "${METR_TEST_CHECK_IMAGES:-1}" = 0 ] && return 0; [ "$($D image inspect -f '{{.Id}}' "$1" | cut -c8-19)" = "$2" ] || { echo "Image $1 weicht ab"; exit 2; }; }
 case "$1" in
   up)
     pruefe $DBIMG $DBID; pruefe $MQIMG $MQID

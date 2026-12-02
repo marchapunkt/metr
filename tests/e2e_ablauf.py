@@ -109,9 +109,9 @@ if A.teil == 1:
     c, m = anfrage("PUT", "/api/mcp", {"an": True})
     c2, tl = anfrage("POST", "/mcp", mcp, kopf={**acc, "Authorization": f"Bearer {m.get('token', '')}"})
     ok("MCP mit Schlüssel: Werkzeugliste", c == 200 and c2 == 200 and len(tl["result"]["tools"]) >= 11, (c, c2))
-    # Sicherung von Hand; Datei liegt im Ordner sicherung/
+    # Sicherung von Hand; Datei liegt im Ordner backups/
     r = compose("exec", "-T", "sicherung", "python", "-m", "app.sicherung", "jetzt", "hand")
-    dateien = list(pathlib.Path(A.ziel, "sicherung").glob("hand-*.dump"))
+    dateien = list(pathlib.Path(A.ziel, "backups").glob("hand-*.dump"))
     ok("Sicherung angelegt (pg_dump im Container)", r.returncode == 0 and dateien and dateien[0].stat().st_size > 1000, r.stderr[-300:])
     c, u = anfrage("GET", "/api/update")
     ok("Update-Stand abrufbar", c == 200 and u["aktuell"] == A.version and u["knopf"] is True, u)
@@ -134,7 +134,7 @@ else:
                  "neue Version läuft")
     ok(f"App meldet nach dem Update {A.version}", info["version"] == A.version, info)
     ok("Sitzung gilt weiter, Reihen unverändert", [r["id"] for r in anfrage("GET", "/api/reihen")[1]] == [r["id"] for r in reihen_vorher])
-    ok("Sicherung vor dem Update angelegt", len(list(pathlib.Path(A.ziel, "sicherung").glob("vor-update-*.dump"))) == 1)
+    ok("Sicherung vor dem Update angelegt", len(list(pathlib.Path(A.ziel, "backups").glob("vor-update-*.dump"))) == 1)
     rid = reihen_vorher[0]["id"]
     vorher = len(anfrage("GET", f"/api/reihen/{rid}/werte")[1])
     def neu():

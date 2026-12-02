@@ -1,118 +1,121 @@
-# metr – Installation mit fertigen Images (ghcr.io). Werte stehen in .env (erzeugt von install.sh).
-# Start: docker compose up -d   Update von Hand: docker compose pull && docker compose up -d
-# Projektname: COMPOSE_PROJECT_NAME in .env. Der Dienst updater läuft nur mit COMPOSE_PROFILES=updater (Standard).
-x-image: &image ${IMAGE:?in .env setzen}:${VERSION:-latest}
-x-db-url: &db_url postgresql://mqtt:${DB_PASSWORT:?in .env setzen}@db:5432/mqtt
+# METR – installation with ready-made images (ghcr.io). All settings are in .env (see .env.example).
+# Start: docker compose up -d   Manual update: docker compose pull && docker compose up -d
+# Profiles (COMPOSE_PROFILES in .env): "db" starts the bundled database, "updater" the update button.
+# Default: COMPOSE_PROFILES=db,updater. Your own database server: remove "db" and set METR_DB_HOST (README).
+# Needs Docker Compose 2.20 or newer (depends_on with "required: false").
+x-image: &image ${METR_IMAGE:?set METR_IMAGE in .env}:${METR_VERSION:-latest}
+x-db: &db
+  METR_DB_HOST: ${METR_DB_HOST:-db}
+  METR_DB_PORT: ${METR_DB_PORT:-5432}
+  METR_DB_NAME: ${METR_DB_NAME:-mqtt}
+  METR_DB_USER: ${METR_DB_USER:-mqtt}
+  METR_DB_PASSWORD: ${METR_DB_PASSWORD:?set METR_DB_PASSWORD in .env}
+  METR_DB_SSLMODE: ${METR_DB_SSLMODE:-prefer}
+  METR_TIMEZONE: ${METR_TIMEZONE:-Europe/Berlin}
+  TZ: ${METR_TIMEZONE:-Europe/Berlin}
+x-needs-db: &needs_db
+  db: { condition: service_healthy, required: false }   # not started with your own database server
 
 services:
   db:
-    # TimescaleDB, per Digest gepinnt (gleiches Image auf amd64 und arm64)
+    # bundled database: TimescaleDB, pinned by digest (same image on amd64 and arm64)
     image: timescale/timescaledb:2.32.1-pg17@sha256:2f5e6969faa5cd7f4b075d65f124e30dc50d456b7b807e5c1acd9d51ba7df51c
+    profiles: ["db"]
     restart: unless-stopped
     environment:
-      POSTGRES_USER: mqtt
-      POSTGRES_PASSWORD: ${DB_PASSWORT:?in .env setzen}
-      POSTGRES_DB: mqtt
-      TZ: ${ZEITZONE:-Europe/Berlin}
+      POSTGRES_USER: ${METR_DB_USER:-mqtt}
+      POSTGRES_PASSWORD: ${METR_DB_PASSWORD:?set METR_DB_PASSWORD in .env}
+      POSTGRES_DB: ${METR_DB_NAME:-mqtt}
+      TZ: ${METR_TIMEZONE:-Europe/Berlin}
     volumes:
       - daten:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mqtt -d mqtt"]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       retries: 30
-    # kein Port am Rechner: nur im Compose-Netz erreichbar
+    # no port on the host: reachable only inside the Compose network
 
   collector:
     image: *image
     restart: unless-stopped
     command: ["python", "-m", "app.collector"]
     environment:
-      DB_URL: *db_url
-      MQTT_SCHLUESSEL: /geheim/schluessel
-      ZEITZONE: ${ZEITZONE:-Europe/Berlin}
-      TZ: ${ZEITZONE:-Europe/Berlin}
-      SPRACHE: ${SPRACHE:-}   # de oder en; leer = Sprache des Browsers (Dienste ohne Browser: Englisch)
-    volumes:
-      - ./geheim:/geheim:ro
-    depends_on:
-      db: { condition: service_healthy }
+      <<: *db
+      METR_SECRET_KEY: ${METR_SECRET_KEY:?set METR_SECRET_KEY in .env}
+      METR_LANGUAGE: ${METR_LANGUAGE:-}   # de or en; empty = language of the browser (services without a browser: English)
+    depends_on: *needs_db
 
   app:
     image: *image
     restart: unless-stopped
     command: ["python", "-m", "app.start"]
     environment:
-      DB_URL: *db_url
-      LESER_PASSWORT: ${LESER_PASSWORT:-}
-      AGENT_PASSWORT: ${AGENT_PASSWORT:-}
-      COLLECTOR_URL: http://collector:8096
-      MQTT_SCHLUESSEL: /geheim/schluessel
-      PORT: "8095"
-      BASIS_URL: ${BASIS_URL:-}
-      ZEITZONE: ${ZEITZONE:-Europe/Berlin}
-      TZ: ${ZEITZONE:-Europe/Berlin}
-      SPRACHE: ${SPRACHE:-}   # de oder en; leer = Sprache des Browsers
-      LOGIN: ${LOGIN:-an}
-      MCP_OHNE_TOKEN: ${MCP_OHNE_TOKEN:-aus}
-      MCP_HOSTS: ${MCP_HOSTS:-}
-      UPDATE_PRUEFEN: ${UPDATE_PRUEFEN:-an}
-      UPDATE_REPO: ${UPDATE_REPO:-}
-      UPDATER_URL: ${UPDATER_URL:-}
-      UPDATER_TOKEN: ${UPDATER_TOKEN:-}
-      # HTTP-Eingang: eigener Port nur für /eingang/* direkt am Container (ohne Reverse-Proxy).
-      # Absender kommen unverändert an; X-Forwarded-For zählt nur von EINGANG_PROXIES (Standard: niemand).
-      EINGANG_PORT_INTERN: "8098"
-      EINGANG_PORT: ${EINGANG_PORT:-8098}
-      EINGANG_ADRESSE: ${EINGANG_ADRESSE:-}
-      EINGANG_STANDARD_IPS: ${EINGANG_STANDARD_IPS:-}
-      EINGANG_PROXIES: ${EINGANG_PROXIES:-}
-    volumes:
-      - ./geheim:/geheim:ro
+      <<: *db
+      METR_SECRET_KEY: ${METR_SECRET_KEY:?set METR_SECRET_KEY in .env}
+      METR_READER_PASSWORD: ${METR_READER_PASSWORD:-}
+      METR_AGENT_PASSWORD: ${METR_AGENT_PASSWORD:-}
+      METR_COLLECTOR_URL: http://collector:8096
+      METR_PORT: "8095"
+      METR_BASE_URL: ${METR_BASE_URL:-}
+      METR_LANGUAGE: ${METR_LANGUAGE:-}   # de or en; empty = language of the browser
+      METR_LOGIN: ${METR_LOGIN:-on}
+      METR_MCP_NO_TOKEN: ${METR_MCP_NO_TOKEN:-off}
+      METR_MCP_HOSTS: ${METR_MCP_HOSTS:-}
+      METR_UPDATE_CHECK: ${METR_UPDATE_CHECK:-on}
+      METR_UPDATE_REPO: ${METR_UPDATE_REPO:-}
+      METR_UPDATER_URL: ${METR_UPDATER_URL:-}
+      METR_UPDATER_TOKEN: ${METR_UPDATER_TOKEN:-}
+      # HTTP input: its own port only for /eingang/* directly at the container (no reverse proxy).
+      # Senders arrive unchanged; X-Forwarded-For counts only from METR_INGEST_PROXIES (default: nobody).
+      METR_INGEST_PORT_INTERNAL: "8098"
+      METR_INGEST_PORT: ${METR_INGEST_PORT:-8098}
+      METR_INGEST_URL: ${METR_INGEST_URL:-}
+      METR_INGEST_DEFAULT_IPS: ${METR_INGEST_DEFAULT_IPS:-}
+      METR_INGEST_PROXIES: ${METR_INGEST_PROXIES:-}
     ports:
-      - "${PORT:-8095}:8095"
-      - "${EINGANG_PORT:-8098}:8098"
+      - "${METR_PORT:-8095}:8095"
+      - "${METR_INGEST_PORT:-8098}:8098"
     depends_on:
-      db: { condition: service_healthy }
+      <<: *needs_db
       collector: { condition: service_started }
 
   sicherung:
-    # tägliche Datenbanksicherung nach ./sicherung (SICHERUNG_TAEGLICH=aus schaltet sie ab) und Sicherung vor jedem Update
+    # backup service: daily database backup (METR_BACKUP_DAILY=off turns it off) and a backup before every update.
+    # Target: METR_BACKUP_VOLUME, a named volume (default "backups", works on every system) or a host folder (./backups).
     image: *image
     restart: unless-stopped
     command: ["python", "-m", "app.sicherung", "schleife"]
-    user: "${BENUTZER_ID:-10010}:${GRUPPEN_ID:-10010}"
+    user: "${METR_UID:-10010}:${METR_GID:-10010}"
     environment:
-      DB_URL: *db_url
-      ZEITZONE: ${ZEITZONE:-Europe/Berlin}
-      TZ: ${ZEITZONE:-Europe/Berlin}
-      SICHERUNG_TAEGLICH: ${SICHERUNG_TAEGLICH:-an}
-      SICHERUNG_UHRZEIT: ${SICHERUNG_UHRZEIT:-03:30}
-      SICHERUNG_BEHALTEN: ${SICHERUNG_BEHALTEN:-7}
+      <<: *db
+      METR_BACKUP_DAILY: ${METR_BACKUP_DAILY:-on}
+      METR_BACKUP_TIME: ${METR_BACKUP_TIME:-03:30}
+      METR_BACKUP_KEEP: ${METR_BACKUP_KEEP:-7}
     volumes:
-      - ./sicherung:/sicherung
-    depends_on:
-      db: { condition: service_healthy }
+      - ${METR_BACKUP_VOLUME:-backups}:/sicherung
+    depends_on: *needs_db
 
   updater:
-    # Update per Knopf. Hat den Docker-Socket (= root-Rechte am Rechner), darum: kein Port nach außen, fester Ablauf,
-    # Installationsverzeichnis nur lesend, Zugriff nur mit UPDATER_TOKEN. Abschalten: COMPOSE_PROFILES und
-    # UPDATER_URL in .env leeren. Siehe README, Abschnitt „Update“.
-    image: ${UPDATER_IMAGE:?in .env setzen}:${VERSION:-latest}
+    # Update button. Has the Docker socket (= root rights on the host), therefore: no port to the outside, fixed steps,
+    # installation folder read-only, access only with METR_UPDATER_TOKEN. To turn it off: remove "updater" from
+    # COMPOSE_PROFILES and empty METR_UPDATER_URL in .env. See README, section "Update".
+    image: ${METR_UPDATER_IMAGE:?set METR_UPDATER_IMAGE in .env}:${METR_VERSION:-latest}
     profiles: ["updater"]
     restart: unless-stopped
     environment:
-      PROJEKT: ${COMPOSE_PROJECT_NAME:?in .env setzen}
-      INSTALL_VERZEICHNIS: ${INSTALL_VERZEICHNIS:?in .env setzen}
-      UPDATER_TOKEN: ${UPDATER_TOKEN:?in .env setzen}
+      METR_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:?set COMPOSE_PROJECT_NAME in .env}
+      METR_INSTALL_DIR: ${METR_INSTALL_DIR:-}   # host path (Linux/macOS) for relative paths in this file
+      METR_UPDATER_TOKEN: ${METR_UPDATER_TOKEN:?set METR_UPDATER_TOKEN in .env}
       HOME: /tmp
       DOCKER_CONFIG: /tmp/.docker
-      TZ: ${ZEITZONE:-Europe/Berlin}   # Zeiten im Update-Protokoll
+      TZ: ${METR_TIMEZONE:-Europe/Berlin}   # times in the update log
     tmpfs: [/tmp]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ${INSTALL_VERZEICHNIS}:${INSTALL_VERZEICHNIS}:ro
+      - .:/install:ro
     read_only: true
     security_opt: ["no-new-privileges:true"]
 
 volumes:
   daten:
+  backups:

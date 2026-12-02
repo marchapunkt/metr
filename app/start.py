@@ -1,5 +1,5 @@
 """Start der App: Oberfläche/API/MCP auf PORT (Standard 8095), dazu optional ein eigener Port nur für den
-HTTP-Eingang (EINGANG_PORT_INTERN). Beide Server teilen sich eine App im selben Prozess (gemeinsames Rate-Limit und
+HTTP-Eingang (METR_INGEST_PORT_INTERNAL). Beide Server teilen sich eine App im selben Prozess (gemeinsames Rate-Limit und
 Protokoll der letzten Eingänge). Auf dem Eingangs-Port lässt app.anmeldung.Schutz nur /eingang/* durch.
 Aufruf: python -m app.start"""
 import asyncio
@@ -12,7 +12,7 @@ from . import konfig
 
 async def _haupt() -> None:
     from .api.main import app
-    port = int(os.environ.get("PORT", "8095"))
+    port = int(os.environ.get("METR_PORT", "8095"))
     server = [uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=port, proxy_headers=False))]
     ep = konfig.eingang_port()
     if ep and ep != port:

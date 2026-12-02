@@ -10,7 +10,7 @@ INSTALL = (PROJEKT / "paket" / "install.sh").read_text()
 
 def test_image_enthaelt_oberflaeche():
     assert re.search(r"^COPY\s+--from=web\s+/web/dist\s+\./web/dist\s*$", DOCKERFILE, re.M)
-    assert "WEB_DIST" in (PROJEKT / "app/api/main.py").read_text() and "/srv/web/dist" in (PROJEKT / "app/api/main.py").read_text()
+    assert "METR_WEB_DIST" in (PROJEKT / "app/api/main.py").read_text() and "/srv/web/dist" in (PROJEKT / "app/api/main.py").read_text()
     assert "WORKDIR /srv" in DOCKERFILE
 
 
@@ -18,7 +18,9 @@ def test_schluessel_gehoert_container_uid():
     uid = re.search(r"USER\s+(\d+)", DOCKERFILE).group(1)
     if README:
         assert re.search(rf"chown\s+{uid}(:{uid})?\s+geheim/schluessel", README)
-    assert re.search(rf"chown\b.*-R\s+{uid}:{uid}\s+/g\b", INSTALL)   # Paket: Schlüssel gehört dem Container-Benutzer
+    # Paket: the key is in .env (METR_SECRET_KEY), no key file to chown; a new backup volume belongs to the container user
+    assert "METR_SECRET_KEY=" in INSTALL and "chown" not in INSTALL
+    assert re.search(rf"mkdir /sicherung && chown {uid}:{uid} /sicherung", DOCKERFILE)
 
 
 def test_build_braucht_kein_vorgebautes_web_dist():
@@ -33,6 +35,6 @@ def test_build_braucht_kein_vorgebautes_web_dist():
 
 
 def test_version_und_standardbefehl():
-    assert re.search(r"^ARG VERSION=", DOCKERFILE, re.M) and "MQTT_STATISTIK_VERSION=${VERSION}" in DOCKERFILE
+    assert re.search(r"^ARG VERSION=", DOCKERFILE, re.M) and "METR_BUILD_VERSION=${VERSION}" in DOCKERFILE
     assert DOCKERFILE.rstrip().endswith('CMD ["python", "-m", "app.start"]')   # letzte Stufe = App (Standardziel)
     assert re.search(r"^FROM\s+\S+\s+AS\s+updater\s*$", DOCKERFILE, re.M)

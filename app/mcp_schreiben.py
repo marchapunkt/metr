@@ -65,11 +65,11 @@ class Fehler(Exception):
 
 # ---------- Verbindung ----------
 def agent_url() -> str:
-    """DB-URL der Rolle agent_schreiber: AGENT_URL, sonst DB_URL mit Benutzer agent_schreiber und AGENT_PASSWORT."""
-    u = os.environ.get("AGENT_URL")
+    """DB-URL der Rolle agent_schreiber: METR_AGENT_DB_URL, sonst DB_URL mit Benutzer agent_schreiber und METR_AGENT_PASSWORD."""
+    u = os.environ.get("METR_AGENT_DB_URL")
     if u:
         return u
-    pw = os.environ.get("AGENT_PASSWORT")
+    pw = os.environ.get("METR_AGENT_PASSWORD")
     if not pw:
         raise RuntimeError(t_installation("mw_db_fehlt"))
     return make_conninfo(db.url(), user="agent_schreiber", password=pw)
@@ -155,7 +155,7 @@ def _baum(c, b, praefix: str = "") -> tuple[list[dict], str]:
                          "WHERE broker_id=%s AND starts_with(name, %s) ORDER BY name", (broker_id, praefix)).fetchall()
         return [{"topic": n, "wert": w, "zeit": berlin(z), "erstmals": berlin_ms(e), "typ": ty, "felder": None, "anzahl": a}
                 for n, w, z, e, ty, a in rows], "http-eingang"
-    url = os.environ.get("COLLECTOR_URL", "http://mqtt-statistik-collector:8096")
+    url = os.environ.get("METR_COLLECTOR_URL", "http://mqtt-statistik-collector:8096")
     try:
         r = httpx.get(f"{url}/baum/{broker_id}", params={"praefix": praefix}, timeout=5)
         if r.status_code == 200:

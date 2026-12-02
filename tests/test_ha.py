@@ -37,8 +37,8 @@ def ha():
 
 @pytest.fixture
 def sammler(frisch, tmp_path, schluessel, monkeypatch):
-    monkeypatch.setenv("MQTT_KEEPALIVE", "2")      # stiller Ausfall nach etwa 4 s erkannt
-    monkeypatch.setenv("BAUM_SICHERN_SEKUNDEN", "1")
+    monkeypatch.setenv("METR_MQTT_KEEPALIVE", "2")      # stiller Ausfall nach etwa 4 s erkannt
+    monkeypatch.setenv("METR_TREE_SAVE_SECONDS", "1")
     c = CollectorProzess(tmp_path / "collector.log", schluessel)
     c.start()
     yield c
@@ -191,7 +191,7 @@ def test_wiederverbindung_nach_neustart(api, ha, sammler):
     time.sleep(1.5)
     ha.neustart(pause=2)
     verbunden(api, q["id"], "getrennt", 10)
-    verbunden(api, q["id"], "verbunden", 20)         # Neuverbinden 1 s, 2 s, … (MQTT_WARTE_MAX=3 im Test)
+    verbunden(api, q["id"], "verbunden", 20)         # Neuverbinden 1 s, 2 s, … (METR_MQTT_RETRY_MAX=3 im Test)
     assert ha.anmeldungen == 2
     time.sleep(1)
     ha.setze("sensor.aussen", "9.5", ha.zustaende["sensor.aussen"]["attributes"])
@@ -254,9 +254,9 @@ def test_mcp_mit_ha_quelle(m, ha, sammler):  # noqa: F811
 def test_supervisor_quelle_und_mcp_schalter(frisch, monkeypatch):
     from fastapi.testclient import TestClient
     from app.api.main import app
-    monkeypatch.setenv("HA_SUPERVISOR", "an")
+    monkeypatch.setenv("METR_HA_SUPERVISOR", "on")
     monkeypatch.setenv("SUPERVISOR_TOKEN", TOKEN)
-    monkeypatch.setenv("MCP_ERLAUBT", "aus")
+    monkeypatch.setenv("METR_MCP_ENABLED", "off")
     with TestClient(app) as cl:
         b = [x for x in cl.get("/api/broker").json() if x["typ"] == "ha"]
         assert len(b) == 1 and b[0]["supervisor"] and b[0]["token_gesetzt"] and b[0]["url"] == "http://supervisor/core"
@@ -271,8 +271,8 @@ def test_supervisor_quelle_und_mcp_schalter(frisch, monkeypatch):
 def test_ingress_anmeldung(frisch, monkeypatch):
     from fastapi.testclient import TestClient
     from app.api.main import app
-    monkeypatch.setenv("LOGIN", "an")
-    monkeypatch.setenv("INGRESS", "an")
+    monkeypatch.setenv("METR_LOGIN", "on")
+    monkeypatch.setenv("METR_INGRESS", "on")
     kopf = {"X-Remote-User-Name": "nutzer", "X-Remote-User-Display-Name": "Nutzer", "X-Remote-User-Id": "abc",
             "X-Ingress-Path": "/api/hassio_ingress/xyz", "X-Forwarded-Host": "ha.example:8123"}
     proxy = TestClient(app, client=("172.30.32.2", 40000))
@@ -287,5 +287,5 @@ def test_ingress_anmeldung(frisch, monkeypatch):
     assert proxy.post("/api/dashboards", json=neu, headers={**kopf, "Origin": "https://boese.example"}).status_code == 403
     assert proxy.post("/api/dashboards", json=neu, headers={**kopf, "Origin": "http://ha.example:8123"}).status_code in (200, 201)
     # ohne INGRESS gilt der Proxy wie jeder andere Absender
-    monkeypatch.setenv("INGRESS", "aus")
+    monkeypatch.setenv("METR_INGRESS", "off")
     assert proxy.get("/api/broker", headers=kopf).status_code == 401

@@ -4,7 +4,7 @@
   (Fernet, wie das Broker-Passwort). Keine Antwort enthält das Token, nur token_gesetzt.
 - Ändert sich die Adresse ohne neues Token, wird das gespeicherte Token verworfen (sonst ließe es sich an einen fremden
   Host umleiten), wie beim Broker-Passwort.
-- Im Add-on (HA_SUPERVISOR=an) legt die App beim Start eine Quelle mit der Supervisor-Adresse an; ihr Token kommt aus
+- Im Add-on (METR_HA_SUPERVISOR=on) legt die App beim Start eine Quelle mit der Supervisor-Adresse an; ihr Token kommt aus
   der Umgebung (SUPERVISOR_TOKEN) und wird nie gespeichert. Adresse und Token dieser Quelle sind nicht änderbar.
 Lesen der Quellen: GET /api/broker (Felder url, token_gesetzt, zustaende, supervisor).
 """

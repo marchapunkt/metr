@@ -14,15 +14,15 @@ import pytest
 PROJEKT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJEKT))
 
-DB_URL = os.environ.get("TEST_DB_URL", "postgresql://test:test@127.0.0.1:55432/test")
-MQTT = os.environ.get("TEST_MQTT", "127.0.0.1:51883")
+DB_URL = os.environ.get("METR_TEST_DB_URL", "postgresql://test:test@127.0.0.1:55432/test")
+MQTT = os.environ.get("METR_TEST_MQTT", "127.0.0.1:51883")
 MQTT_HOST, MQTT_PORT = MQTT.split(":")[0], int(MQTT.split(":")[1])
-WRAPPER = os.environ.get("TEST_WRAPPER", str(PROJEKT / "tests" / "stack.sh"))
-os.environ["DB_URL"] = DB_URL
+WRAPPER = os.environ.get("METR_TEST_WRAPPER", str(PROJEKT / "tests" / "stack.sh"))
+os.environ["METR_DB_URL"] = DB_URL
 # Bisherige Tests laufen wie eine Installation hinter einer Netzgrenze (Login aus, MCP ohne Schlüssel); die neuen
 # Tests (test_paket.py) setzen die Werte einer Fremdinstallation selbst.
-for _k, _v in {"LOGIN": "aus", "MCP_OHNE_TOKEN": "ja", "BASIS_URL": "https://statistik.example:3563",
-               "EINGANG_STANDARD_IPS": "192.0.2.7", "UPDATE_PRUEFEN": "aus", "ZEITZONE": "Europe/Berlin", "SPRACHE": "de"}.items():
+for _k, _v in {"METR_LOGIN": "off", "METR_MCP_NO_TOKEN": "on", "METR_BASE_URL": "https://statistik.example:3563",
+               "METR_INGEST_DEFAULT_IPS": "192.0.2.7", "METR_UPDATE_CHECK": "off", "METR_TIMEZONE": "Europe/Berlin", "METR_LANGUAGE": "de"}.items():
     os.environ.setdefault(_k, _v)
 
 
@@ -54,7 +54,7 @@ def schluessel(tmp_path, monkeypatch):
     from app import geheim
     pfad = tmp_path / "schluessel"
     geheim.neu(str(pfad))
-    monkeypatch.setenv("MQTT_SCHLUESSEL", str(pfad))
+    monkeypatch.setenv("METR_SECRET_KEY_FILE", str(pfad))
     return pfad
 
 
@@ -92,12 +92,12 @@ class CollectorProzess:
         self.p = None
 
     def start(self):
-        env = dict(os.environ, DB_URL=DB_URL, COLLECTOR_PORT=str(self.port), POLL_SEKUNDEN="0.5",
-                   MQTT_WARTE_MAX=self.warte_max, MQTT_SCHLUESSEL=str(self.schluessel))
+        env = dict(os.environ, METR_DB_URL=DB_URL, METR_COLLECTOR_PORT=str(self.port), METR_POLL_SECONDS="0.5",
+                   METR_MQTT_RETRY_MAX=self.warte_max, METR_SECRET_KEY_FILE=str(self.schluessel))
         self.f = open(self.log, "ab")
         self.p = subprocess.Popen([sys.executable, "-m", "app.collector"], cwd=PROJEKT, env=env,
                                   stdout=self.f, stderr=subprocess.STDOUT)
-        os.environ["COLLECTOR_URL"] = f"http://127.0.0.1:{self.port}"
+        os.environ["METR_COLLECTOR_URL"] = f"http://127.0.0.1:{self.port}"
 
     def stop(self):
         if self.p and self.p.poll() is None:

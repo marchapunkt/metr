@@ -9,27 +9,27 @@ Schlüssel und Platzhalter haben. Begriffe: glossar.md im Projektordner.
 
 Welche Sprache gilt:
 - Anfragen der Oberfläche: der Query-Parameter sprache=de|en, sonst die Kopfzeile Accept-Language (die Oberfläche schickt ihre gewählte Sprache),
-- MCP, Collector und alles ohne Anfrage: die Sprache der Installation (SPRACHE=de|en in .env), ohne Angabe Englisch.
+- MCP, Collector und alles ohne Anfrage: die Sprache der Installation (METR_LANGUAGE=de|en in .env), ohne Angabe Englisch.
 """
 import os
 from contextvars import ContextVar
 from urllib.parse import parse_qs
 
 # Technischer Name (Repo, Images, Compose-Projekt, Installationsordner, Cookie-Präfix), Anzeigename und Langform.
-# Der Name lässt sich mit PRODUKT_NAME überschreiben.
-PRODUKT = os.environ.get("PRODUKT_NAME", "").strip() or "metr"
-PRODUKT_ANZEIGE = os.environ.get("PRODUKT_ANZEIGE", "").strip() or "METR"
+# Der Name lässt sich mit METR_PRODUCT_NAME überschreiben.
+PRODUKT = os.environ.get("METR_PRODUCT_NAME", "").strip() or "metr"
+PRODUKT_ANZEIGE = os.environ.get("METR_DISPLAY_NAME", "").strip() or "METR"
 PRODUKT_LANG = "Measurement, Evaluation, Tracking & Recording"
 
 SPRACHEN = ("de", "en")
-RUECKFALL = "en"   # ohne SPRACHE und ohne passende Kopfzeile: Englisch (Fremdinstallation)
+RUECKFALL = "en"   # ohne METR_LANGUAGE und ohne passende Kopfzeile: Englisch (Fremdinstallation)
 
 _anfrage: ContextVar[str | None] = ContextVar("metr_sprache", default=None)
 
 
 def sprache_installation() -> str:
-    """SPRACHE aus der Umgebung (de oder en); leer, wenn nicht gesetzt (dann entscheidet der Browser)."""
-    s = os.environ.get("SPRACHE", "").strip().lower()[:2]
+    """METR_LANGUAGE aus der Umgebung (de oder en); leer, wenn nicht gesetzt (dann entscheidet der Browser)."""
+    s = os.environ.get("METR_LANGUAGE", "").strip().lower()[:2]
     return s if s in SPRACHEN else ""
 
 
@@ -85,7 +85,7 @@ _TEXTE: dict[str, dict[str, str]] = {
         "zu_viele_versuche_kurz": "Zu viele Fehlversuche. Bitte später erneut versuchen.",
         "anmeldung_falsch": "Benutzername oder Passwort falsch",
         "anmeldung_noetig": "Anmeldung nötig",
-        "login_aus": "Die Anmeldung ist ausgeschaltet (LOGIN=aus); es gibt kein Passwort.",
+        "login_aus": "Die Anmeldung ist ausgeschaltet (METR_LOGIN=off); es gibt kein Passwort.",
         "pw_zu_kurz": "Das neue Passwort braucht mindestens {n} Zeichen.",
         "pw_gleich": "Das neue Passwort muss sich vom alten und vom Benutzernamen unterscheiden.",
         "pw_alt_falsch": "Das bisherige Passwort stimmt nicht.",
@@ -93,7 +93,7 @@ _TEXTE: dict[str, dict[str, str]] = {
         "fremde_herkunft": "Fremde Herkunft (Origin) abgewiesen",
         "nur_eingang": "Auf diesem Port gibt es nur /eingang/",
         "mcp_zu": "MCP ist ausgeschaltet oder der Zugangsschlüssel fehlt oder stimmt nicht",
-        "mcp_offen_fest": "MCP ist per Umgebung ohne Schlüssel eingeschaltet (MCP_OHNE_TOKEN); hier nicht änderbar.",
+        "mcp_offen_fest": "MCP ist per Umgebung ohne Schlüssel eingeschaltet (METR_MCP_NO_TOKEN); hier nicht änderbar.",
         "updater_fehlt": "Update per Knopf ist nicht eingerichtet (Dienst updater fehlt). Manuell: docker compose pull && docker compose up -d",
         "updater_weg": "Updater nicht erreichbar",
         "updater_fehler": "Updater-Fehler",
@@ -189,9 +189,21 @@ _TEXTE: dict[str, dict[str, str]] = {
         "fehler_unbekannt": "unbekannt",
         "db_fehler": "Datenbankfehler ({typ})",
         "eingabe_nicht_auswertbar": "Eingabe nicht auswertbar ({typ})",
-        "leser_fehlt": "Nur-Lese-Zugang nicht eingerichtet (LESER_PASSWORT fehlt)",
+        "leser_fehlt": "Nur-Lese-Zugang nicht eingerichtet (METR_READER_PASSWORD fehlt)",
+        "db_unreachable": "Datenbank {target} nicht erreichbar: {detail}. Mit der mitgelieferten Datenbank muss COMPOSE_PROFILES in .env „db“ enthalten; mit einem eigenen Server METR_DB_HOST und METR_DB_PORT prüfen.",
+        "db_auth": "Anmeldung an der Datenbank {target} abgelehnt (METR_DB_USER und METR_DB_PASSWORD prüfen): {detail}",
+        "db_missing": "Die Datenbank {target} gibt es auf dem Server nicht. Bitte anlegen (METR_DB_NAME).",
+        "db_postgres_version": "PostgreSQL {version} ist zu alt; nötig ist Version 15 oder neuer.",
+        "db_no_timescaledb": "Auf dem Datenbankserver {target} ist die Erweiterung TimescaleDB nicht installiert. Nötig: TimescaleDB 2.20 oder neuer (Community-Lizenz).",
+        "db_timescaledb_create": "Die Erweiterung TimescaleDB lässt sich nicht anlegen (als Administrator: CREATE EXTENSION timescaledb; in der Datenbank ausführen und shared_preload_libraries prüfen): {detail}",
+        "db_timescaledb_version": "TimescaleDB {version} ist zu alt; nötig ist Version 2.20 oder neuer.",
+        "db_timescaledb_apache": "TimescaleDB läuft mit der Apache-Lizenz (timescaledb.license=apache). METR braucht Continuous Aggregates und Aufbewahrungsregeln aus der Community-Lizenz (timescale).",
+        "db_no_create": "Der Datenbankbenutzer {user} darf im Schema keine Tabellen anlegen (CREATE-Recht fehlt).",
+        "db_roles": "Die Datenbankrolle {role} fehlt, und der Benutzer darf keine Rollen anlegen (CREATEROLE fehlt).",
+        "db_role_foreign": "Auf dem Datenbankserver gibt es schon eine Rolle {role}, die METR nicht angelegt hat. METR ändert sie nicht. Eigenen Server oder Cluster nutzen oder die Rolle mit COMMENT ON ROLE {role} IS 'METR' freigeben.",
+        "db_setup_failed": "Einrichten der Datenbank fehlgeschlagen: {detail}",
         "kosten_keine_reihe": "Keine Reihe angegeben und kein Zähler mit Preis eingerichtet (Einstellungen › Reihen)",
-        "mw_db_fehlt": "Schreibzugang für Agenten nicht eingerichtet (AGENT_PASSWORT fehlt)",
+        "mw_db_fehlt": "Schreibzugang für Agenten nicht eingerichtet (METR_AGENT_PASSWORD fehlt)",
         "mw_nicht_erlaubt": "Nicht erlaubt: {grund}",
         "mw_nicht_erlaubt_recht": "Nicht erlaubt (Recht der Agenten-Rolle fehlt)",
         "mw_db_fehler": "Datenbankfehler ({typ})",
@@ -272,7 +284,7 @@ _TEXTE: dict[str, dict[str, str]] = {
         "mw_warten_genau": "Genau eines angeben: topic oder praefix",
         "mw_warten_viele": "Zu viele gleichzeitige Warte-Aufrufe (höchstens {max}); später erneut",
         # Home Assistant als Quelle und Add-on (12/2026)
-        "mcp_gesperrt": "MCP ist in dieser Installation abgeschaltet (MCP_ERLAUBT=aus bzw. Add-on-Option mcp).",
+        "mcp_gesperrt": "MCP ist in dieser Installation abgeschaltet (METR_MCP_ENABLED=off bzw. Add-on-Option mcp).",
         "ha_url_ungueltig": "Adresse bitte wie http://homeassistant.local:8123 angeben (http oder https, ohne Leerzeichen).",
         "ha_zustaende_ungueltig": "Zustände: höchstens 50 Einträge, je Text (Kleinbuchstaben, Ziffern, _ . -) mit 1 oder 0.",
         "ha_schluessel_fehlt": "Schlüsseldatei fehlt oder ist ungültig; das Token kann nicht gespeichert werden.",
@@ -297,7 +309,7 @@ _TEXTE: dict[str, dict[str, str]] = {
         "zu_viele_versuche_kurz": "Too many failed attempts. Please try again later.",
         "anmeldung_falsch": "Wrong user name or password",
         "anmeldung_noetig": "Sign-in required",
-        "login_aus": "Sign-in is turned off (LOGIN=aus); there is no password.",
+        "login_aus": "Sign-in is turned off (METR_LOGIN=off); there is no password.",
         "pw_zu_kurz": "The new password needs at least {n} characters.",
         "pw_gleich": "The new password must differ from the old one and from the user name.",
         "pw_alt_falsch": "The current password is wrong.",
@@ -305,7 +317,7 @@ _TEXTE: dict[str, dict[str, str]] = {
         "fremde_herkunft": "Foreign origin rejected",
         "nur_eingang": "This port only serves /eingang/",
         "mcp_zu": "MCP is turned off, or the access key is missing or wrong",
-        "mcp_offen_fest": "MCP is turned on without a key by the environment (MCP_OHNE_TOKEN); it cannot be changed here.",
+        "mcp_offen_fest": "MCP is turned on without a key by the environment (METR_MCP_NO_TOKEN); it cannot be changed here.",
         "updater_fehlt": "Update by button is not set up (updater service missing). Manually: docker compose pull && docker compose up -d",
         "updater_weg": "Updater not reachable",
         "updater_fehler": "Updater error",
@@ -322,7 +334,7 @@ _TEXTE: dict[str, dict[str, str]] = {
         "theme_id": "Invalid ID for a custom theme.",
         "theme_id_vergeben": "This ID is already taken.",
         "theme_zu_viele": "At most {n} custom themes.",
-        "mcp_gesperrt": "MCP is turned off in this installation (MCP_ERLAUBT=aus or add-on option mcp).",
+        "mcp_gesperrt": "MCP is turned off in this installation (METR_MCP_ENABLED=off or add-on option mcp).",
         "ha_url_ungueltig": "Please give the address like http://homeassistant.local:8123 (http or https, no spaces).",
         "ha_zustaende_ungueltig": "States: at most 50 entries, each text (lowercase letters, digits, _ . -) with 1 or 0.",
         "ha_schluessel_fehlt": "Key file is missing or invalid; the token cannot be saved.",
@@ -420,9 +432,21 @@ _TEXTE: dict[str, dict[str, str]] = {
         "fehler_unbekannt": "unknown",
         "db_fehler": "Database error ({typ})",
         "eingabe_nicht_auswertbar": "Input cannot be evaluated ({typ})",
-        "leser_fehlt": "Read-only access not set up (LESER_PASSWORT missing)",
+        "leser_fehlt": "Read-only access not set up (METR_READER_PASSWORD missing)",
+        "db_unreachable": "Cannot reach the database {target}: {detail}. With the bundled database, COMPOSE_PROFILES in .env must contain \"db\"; with your own server, check METR_DB_HOST and METR_DB_PORT.",
+        "db_auth": "The database {target} refused the sign-in (check METR_DB_USER and METR_DB_PASSWORD): {detail}",
+        "db_missing": "The database {target} does not exist on the server. Please create it (METR_DB_NAME).",
+        "db_postgres_version": "PostgreSQL {version} is too old; version 15 or newer is required.",
+        "db_no_timescaledb": "The TimescaleDB extension is not installed on the database server {target}. Required: TimescaleDB 2.20 or newer (Community license).",
+        "db_timescaledb_create": "The TimescaleDB extension cannot be created (as an administrator run CREATE EXTENSION timescaledb; in the database and check shared_preload_libraries): {detail}",
+        "db_timescaledb_version": "TimescaleDB {version} is too old; version 2.20 or newer is required.",
+        "db_timescaledb_apache": "TimescaleDB runs with the Apache license (timescaledb.license=apache). METR needs continuous aggregates and retention policies from the Community license (timescale).",
+        "db_no_create": "The database user {user} may not create tables in the schema (CREATE privilege missing).",
+        "db_roles": "The database role {role} is missing and the user may not create roles (CREATEROLE missing).",
+        "db_role_foreign": "The database server already has a role {role} that METR did not create. METR does not change it. Use a server or cluster of its own, or allow it with COMMENT ON ROLE {role} IS 'METR'.",
+        "db_setup_failed": "Setting up the database failed: {detail}",
         "kosten_keine_reihe": "No series given and no meter with a price set up (Settings › Series)",
-        "mw_db_fehlt": "Write access for agents is not set up (AGENT_PASSWORT is missing)",
+        "mw_db_fehlt": "Write access for agents is not set up (METR_AGENT_PASSWORD is missing)",
         "mw_nicht_erlaubt": "Not allowed: {grund}",
         "mw_nicht_erlaubt_recht": "Not allowed (the agent role lacks the permission)",
         "mw_db_fehler": "Database error ({typ})",

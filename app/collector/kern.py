@@ -20,19 +20,19 @@ from . import wert as w
 
 log = logging.getLogger("collector")
 BAUM_MAX = 50_000      # Topics je Broker im RAM
-WARTE_MAX = int(os.environ.get("MQTT_WARTE_MAX", "60"))  # Neuverbinden: Wartezeit bis 60 s
+WARTE_MAX = int(os.environ.get("METR_MQTT_RETRY_MAX", "60"))  # Neuverbinden: Wartezeit bis 60 s
 # Keepalive: paho sendet nach KEEPALIVE s ohne Verkehr ein PINGREQ und schliesst die Verbindung, wenn
 # weitere KEEPALIVE s lang nichts vom Broker kommt (auch kein PINGRESP). Stiller Ausfall wird so nach
 # hoechstens 2 x KEEPALIVE (+ 1 s Takt) erkannt: 20 s -> etwa 40 s, unter der Grenze von 60 s.
-KEEPALIVE = int(os.environ.get("MQTT_KEEPALIVE", "20"))
-# Topic-Baum in der Datenbank (Tabelle topic_baum): geänderte Einträge alle BAUM_SICHERN s, beim Start geladen.
-BAUM_SICHERN = float(os.environ.get("BAUM_SICHERN_SEKUNDEN", "30"))
+KEEPALIVE = int(os.environ.get("METR_MQTT_KEEPALIVE", "20"))
+# Topic-Baum in der Datenbank (Tabelle topic_baum): geänderte Einträge alle METR_TREE_SAVE_SECONDS s, beim Start geladen.
+BAUM_SICHERN = float(os.environ.get("METR_TREE_SAVE_SECONDS", "30"))
 BAUM_ALTER_TAGE = 30   # Topics, die so lange nicht mehr kamen, lädt der Collector nicht mehr (und löscht sie)
 # JSON-Felder je Topic im Baum (verschachtelt mit Punkt-Pfad). ems-esp sendet in boiler_data, solar_data und
 # thermostat_data deutlich mehr als 40 Felder. Speichergrenze je Topic: höchstens FELDER_MAX Felder, je Wert
 # FELD_WERT_MAX Zeichen und zusammen höchstens FELDER_ZEICHEN Zeichen (Schlüssel plus Wert, etwa 32 KB);
 # darüber wird abgeschnitten und felder_gekuerzt gesetzt. Aufzeichnen geht unabhängig davon für jedes Feld.
-FELDER_MAX = int(os.environ.get("BAUM_FELDER_MAX", "500"))
+FELDER_MAX = int(os.environ.get("METR_TREE_FIELDS_MAX", "500"))
 FELD_WERT_MAX = 100
 FELDER_ZEICHEN = 32_000
 
@@ -489,7 +489,7 @@ def http_starten(kern: Kern, port: int):
                 return self._json(404 if erg is None else 200, {"fehler": T("broker_nicht_verbunden")} if erg is None else {"topics": erg})
             self._json(404, {"fehler": T("fehler_unbekannt")})
 
-    # COLLECTOR_BIND: im Add-on 127.0.0.1 (App im selben Container); sonst alle Adressen (Compose-Netz)
-    srv = ThreadingHTTPServer((os.environ.get("COLLECTOR_BIND", "0.0.0.0"), port), H)
+    # METR_COLLECTOR_BIND: im Add-on 127.0.0.1 (App im selben Container); sonst alle Adressen (Compose-Netz)
+    srv = ThreadingHTTPServer((os.environ.get("METR_COLLECTOR_BIND", "0.0.0.0"), port), H)
     threading.Thread(target=srv.serve_forever, daemon=True, name="http").start()
     return srv

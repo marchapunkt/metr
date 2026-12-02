@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Bedienmuster in Englisch: die gebaute Oberfläche mit Browser-Sprache en-US an einer Installation ohne SPRACHE.
+ * Bedienmuster in Englisch: die gebaute Oberfläche mit Browser-Sprache en-US an einer Installation ohne METR_LANGUAGE.
  * Prüft je Seite, Menü und Dialog, dass keine deutschen Reste sichtbar sind (Text, aria-label, title, placeholder, Optionen),
  * Zahlen-, Datums- und Zeitformat nach Sprache, den Sprachwechsel ohne Neuladen und den CSV-Export (Trenn- und Dezimalzeichen).
  * Nutzerdaten (Topics, Reihen-, Dashboard- und Diagrammnamen) zählen nicht als Oberflächentext.
@@ -62,7 +62,7 @@ try {
   await page.waitForSelector(".app");
   await page.waitForSelector(".kachel .diagramm", { timeout: 20000 }).catch(() => {});
 
-  console.log("\nSprache aus dem Browser (Installation ohne SPRACHE)");
+  console.log("\nSprache aus dem Browser (Installation ohne METR_LANGUAGE)");
   ok("html lang ist en", (await page.evaluate(() => document.documentElement.lang)) === "en");
   const links = await page.locator(".seitenleiste nav a").allInnerTexts();
   ok("Menü: Dashboard, Topics, Settings", links.map((t) => t.trim()).join(",") === "Dashboard,Topics,Settings", links.join(","));

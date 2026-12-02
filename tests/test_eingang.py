@@ -17,7 +17,7 @@ LOX = {"X-Forwarded-For": "192.0.2.7"}      # wie von einem Reverse-Proxy gesetz
 def ein(api, monkeypatch):
     """TestClient gilt als Proxy (wie der Tunnel 127.0.0.1); der Absender kommt aus X-Forwarded-For."""
     from app.api import eingang
-    monkeypatch.setenv("EINGANG_PROXIES", "testclient")
+    monkeypatch.setenv("METR_INGEST_PROXIES", "testclient")
     eingang.eimer.stand.clear()
     eingang._zaehler_verdacht.clear()   # Reihen-IDs beginnen nach dem Zurücksetzen wieder bei 1
     return api
@@ -117,9 +117,9 @@ def test_fremder_absender_abgewiesen(ein, monkeypatch):
     assert ein.get(f"/eingang/{s}/a?wert=1", headers={"X-Forwarded-For": "192.0.2.50"}).status_code == 403
     assert ein.get(f"/eingang/{s}/a?wert=1", headers={"X-Forwarded-For": "192.0.2.7, 198.51.100.9"}).status_code == 403
     # Ohne vertrauten Proxy zählt X-Forwarded-For nicht (Fälschung)
-    monkeypatch.setenv("EINGANG_PROXIES", "")
+    monkeypatch.setenv("METR_INGEST_PROXIES", "")
     assert ein.get(f"/eingang/{s}/a?wert=1", headers=LOX).status_code == 403
-    monkeypatch.setenv("EINGANG_PROXIES", "testclient")
+    monkeypatch.setenv("METR_INGEST_PROXIES", "testclient")
     # Netz statt Einzeladresse; ausgeschaltete Quelle
     ein.patch(f"/api/eingang/quellen/{q['id']}", json={"erlaubte_ips": ["192.0.2.0/24"]})
     assert ein.get(f"/eingang/{s}/a?wert=1", headers={"X-Forwarded-For": "192.0.2.50"}).status_code == 200
@@ -171,7 +171,7 @@ def test_collector_verbindet_http_quelle_nicht(collector, api):
     import urllib.request
     q = quelle(api)
     time.sleep(3)
-    st = json.loads(urllib.request.urlopen(os.environ["COLLECTOR_URL"] + "/status", timeout=3).read())
+    st = json.loads(urllib.request.urlopen(os.environ["METR_COLLECTOR_URL"] + "/status", timeout=3).read())
     assert str(q["id"]) not in st["brokers"]
     assert api.get(f"/api/broker/{q['id']}").json()["status"] == "bereit"
 
@@ -179,8 +179,8 @@ def test_collector_verbindet_http_quelle_nicht(collector, api):
 def test_schluessel_nie_im_zugriffslog(frisch, tmp_path):
     """Echter uvicorn mit Zugriffslog: Pfad mit Schlüssel erscheint nur maskiert."""
     port = freier_port()
-    env = dict(os.environ, DB_URL=DB_URL, MQTT_SCHEMA_ANWENDEN="0", COLLECTOR_URL="http://127.0.0.1:9",
-               EINGANG_PROXIES="127.0.0.1")
+    env = dict(os.environ, METR_DB_URL=DB_URL, METR_APPLY_SCHEMA="0", METR_COLLECTOR_URL="http://127.0.0.1:9",
+               METR_INGEST_PROXIES="127.0.0.1")
     logdatei = tmp_path / "api.log"
     with open(logdatei, "ab") as log:
         p = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.api.main:app", "--host", "127.0.0.1", "--port", str(port)],
@@ -208,18 +208,18 @@ def test_proxy_als_netz_docker_gateway():
     """Im Container kommt der Tunnel über das Docker-Gateway: Proxy-Liste nimmt Netze, X-Forwarded-For nur von dort."""
     from types import SimpleNamespace
     from app.api import eingang
-    alt = os.environ.get("EINGANG_PROXIES")
+    alt = os.environ.get("METR_INGEST_PROXIES")
     try:
-        os.environ["EINGANG_PROXIES"] = "172.16.0.0/12"
+        os.environ["METR_INGEST_PROXIES"] = "172.16.0.0/12"
         anfrage = lambda peer, xff: SimpleNamespace(client=SimpleNamespace(host=peer), headers={"x-forwarded-for": xff})
         assert eingang.absender(anfrage("172.18.0.1", "192.0.2.7")) == "192.0.2.7"
         assert eingang.absender(anfrage("198.51.100.5", "192.0.2.7")) == "198.51.100.5"
         assert eingang.absender(anfrage("172.18.0.1", "1.2.3.4, 192.0.2.7")) == "192.0.2.7"   # rechter Eintrag zählt
     finally:
         if alt is None:
-            os.environ.pop("EINGANG_PROXIES", None)
+            os.environ.pop("METR_INGEST_PROXIES", None)
         else:
-            os.environ["EINGANG_PROXIES"] = alt
+            os.environ["METR_INGEST_PROXIES"] = alt
     assert eingang.wert_lesen("1e999") is None and eingang.wert_lesen("21.5 °C") == ("zahl", 21.5, "°C")
     assert eingang.wert_lesen("-3,25") == ("zahl", -3.25, "") and eingang.wert_lesen("aus") == ("zustand", 0.0, "")
 

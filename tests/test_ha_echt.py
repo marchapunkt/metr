@@ -12,8 +12,8 @@ from websockets.sync.client import connect
 
 from conftest import CollectorProzess, sql, stack, warte
 
-URL = os.environ.get("TEST_HA_URL", "")
-DATEI = os.environ.get("TEST_HA_TOKEN_DATEI", "")
+URL = os.environ.get("METR_TEST_HA_URL", "")
+DATEI = os.environ.get("METR_TEST_HA_TOKEN_FILE", "")
 pytestmark = pytest.mark.skipif(not URL or not DATEI or not os.path.exists(DATEI),
                                 reason="kein Home-Assistant-Testcontainer (tests/run.sh ha)")
 
@@ -54,7 +54,7 @@ def ws_befehl(token, *befehle):
 
 @pytest.fixture
 def sammler(frisch, tmp_path, schluessel, monkeypatch):
-    monkeypatch.setenv("MQTT_KEEPALIVE", "5")
+    monkeypatch.setenv("METR_MQTT_KEEPALIVE", "5")
     c = CollectorProzess(tmp_path / "collector.log", schluessel)
     c.start()
     yield c

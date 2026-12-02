@@ -37,8 +37,8 @@ NAME = re.compile(r"^[A-Za-z0-9_.\-]{1,64}(/[A-Za-z0-9_.\-]{1,64}){0,7}$")   # k
 NAME_MAX, WERT_MAX, NAMEN_JE_QUELLE = 200, 64, 1000
 SCHLUESSEL = re.compile(r"^[A-Za-z0-9_\-]{20,100}$")
 _ZAHL_EINHEIT = re.compile(r"^([+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][+-]?\d+)?)\s*([^\d\s+\-.,][^\x00-\x1f\d]{0,9})$")
-# Vorbelegung der erlaubten Absender (EINGANG_STANDARD_IPS), Proxies (EINGANG_PROXIES: nur von dort zählt
-# X-Forwarded-For) und die Adresse in der Beispiel-URL (EINGANG_ADRESSE) kommen aus der Umgebung (app/konfig.py).
+# Vorbelegung der erlaubten Absender (METR_INGEST_DEFAULT_IPS), Proxies (METR_INGEST_PROXIES: nur von dort zählt
+# X-Forwarded-For) und die Adresse in der Beispiel-URL (METR_INGEST_URL) kommen aus der Umgebung (app/konfig.py).
 
 
 # ---------- Zugriffslog: Schlüssel nie im Klartext ----------

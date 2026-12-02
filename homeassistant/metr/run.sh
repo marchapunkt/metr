@@ -6,7 +6,7 @@ set -euo pipefail
 OPT=/data/options.json
 PY=/opt/metr/bin/python
 SOCK=/run/postgresql
-SUPERVISOR="${HA_SUPERVISOR_URL:-http://supervisor/core}"
+SUPERVISOR="${METR_HA_SUPERVISOR_URL:-http://supervisor/core}"
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 opt() { "$PY" - "$OPT" "$1" <<'PY' 2>/dev/null || true
 import json, sys
@@ -14,7 +14,7 @@ try:
     v = json.load(open(sys.argv[1])).get(sys.argv[2], "")
 except (OSError, ValueError):
     v = ""
-print(("an" if v else "aus") if isinstance(v, bool) else ("" if v is None else v))
+print(("on" if v else "off") if isinstance(v, bool) else ("" if v is None else v))
 PY
 }
 ha_config() { SUPERVISOR="$SUPERVISOR" "$PY" - "$1" <<'PY' 2>/dev/null || true
@@ -46,17 +46,17 @@ chmod 700 /data/geheim
 chmod 600 /data/geheim/schluessel
 
 # --- Optionen ---
-ZEITZONE="$(opt zeitzone)"; [ -n "$ZEITZONE" ] || ZEITZONE="$(ha_config time_zone)"; [ -n "$ZEITZONE" ] || ZEITZONE=Europe/Berlin
-SPRACHE="$(opt sprache)"; if [ -z "$SPRACHE" ] || [ "$SPRACHE" = auto ]; then SPRACHE="$(ha_config language | cut -c1-2)"; fi
-case "$SPRACHE" in de|en) ;; *) SPRACHE=en ;; esac
-MCP="$(opt mcp)"; [ -n "$MCP" ] || MCP=aus
-BASIS_URL="$(opt basis_url)"
-log "Zeitzone $ZEITZONE, Sprache $SPRACHE, MCP $MCP"
+METR_TIMEZONE="$(opt zeitzone)"; [ -n "$METR_TIMEZONE" ] || METR_TIMEZONE="$(ha_config time_zone)"; [ -n "$METR_TIMEZONE" ] || METR_TIMEZONE=Europe/Berlin
+METR_LANGUAGE="$(opt sprache)"; if [ -z "$METR_LANGUAGE" ] || [ "$METR_LANGUAGE" = auto ]; then METR_LANGUAGE="$(ha_config language | cut -c1-2)"; fi
+case "$METR_LANGUAGE" in de|en) ;; *) METR_LANGUAGE=en ;; esac
+MCP="$(opt mcp)"; [ -n "$MCP" ] || MCP=off
+METR_BASE_URL="$(opt basis_url)"
+log "Zeitzone $METR_TIMEZONE, Sprache $METR_LANGUAGE, MCP $MCP"
 
 # --- PostgreSQL mit TimescaleDB: kein TCP, nur der Socket im Container ---
 gosu postgres postgres -D /data/postgres -c listen_addresses='' -c unix_socket_directories="$SOCK" \
   -c shared_preload_libraries=timescaledb -c timescaledb.telemetry_level=off -c max_connections=40 \
-  -c timezone="$ZEITZONE" -c log_timezone="$ZEITZONE" &
+  -c timezone="$METR_TIMEZONE" -c log_timezone="$METR_TIMEZONE" &
 PG=$!
 for _ in $(seq 1 60); do gosu postgres pg_isready -q -h "$SOCK" -U mqtt -d postgres && break; sleep 1; done
 gosu postgres pg_isready -q -h "$SOCK" -U mqtt -d postgres || { log "PostgreSQL startet nicht"; exit 1; }
@@ -64,10 +64,10 @@ gosu postgres psql -h "$SOCK" -U mqtt -d postgres -tAc "SELECT 1 FROM pg_databas
   || gosu postgres createdb -h "$SOCK" -U mqtt mqtt
 
 # --- Collector und App (Benutzer 10010, nie root) ---
-export DB_URL="postgresql://mqtt@/mqtt?host=$SOCK" MQTT_SCHLUESSEL=/data/geheim/schluessel \
-  ZEITZONE="$ZEITZONE" TZ="$ZEITZONE" SPRACHE="$SPRACHE" PORT=8095 COLLECTOR_URL=http://127.0.0.1:8096 \
-  COLLECTOR_PORT=8096 COLLECTOR_BIND=127.0.0.1 LOGIN=an INGRESS=an HA_SUPERVISOR=an MCP_ERLAUBT="$MCP" \
-  MCP_OHNE_TOKEN=aus UPDATE_PRUEFEN=aus BASIS_URL="$BASIS_URL"
+export METR_DB_URL="postgresql://mqtt@/mqtt?host=$SOCK" METR_SECRET_KEY_FILE=/data/geheim/schluessel \
+  METR_TIMEZONE="$METR_TIMEZONE" TZ="$METR_TIMEZONE" METR_LANGUAGE="$METR_LANGUAGE" METR_PORT=8095 METR_COLLECTOR_URL=http://127.0.0.1:8096 \
+  METR_COLLECTOR_PORT=8096 METR_COLLECTOR_BIND=127.0.0.1 METR_LOGIN=on METR_INGRESS=on METR_HA_SUPERVISOR=on METR_MCP_ENABLED="$MCP" \
+  METR_MCP_NO_TOKEN=off METR_UPDATE_CHECK=off METR_BASE_URL="$METR_BASE_URL"
 cd /srv
 gosu 10010:10010 "$PY" -m app.collector &
 COL=$!
