@@ -1,4 +1,5 @@
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -419,6 +420,58 @@ def test_event_carries_time_of_detection(fresh):
     k._write_events()
     (z,) = sql("SELECT time FROM event WHERE kind='disconnected'")[0]
     assert abs((z - t).total_seconds()) < 1
+
+
+# ---------- Write failures stay visible (incident 12/2026: CHECK violation on INSERT into series, status said ok) ----------
+def test_write_failure_is_visible_in_status_and_events(api, key, tmp_path, monkeypatch, pub):
+    import httpx
+    from conftest import CollectorProcess
+    monkeypatch.setenv("METR_WRITE_ERROR_SECONDS", "4")
+    col = CollectorProcess(tmp_path / "collector.log", key)
+    col.start()
+    status = lambda: api.get("/api/status").json()   # noqa: E731
+    count = lambda: httpx.get(os.environ["METR_COLLECTOR_URL"] + "/status", timeout=3).json()["write_error"]["count"]   # noqa: E731
+    try:
+        bid = create_broker(api)["id"]
+        connected(api, bid)
+        api.post("/api/selection", json={"broker_id": bid, "pattern": "broken/+"})
+        time.sleep(POLL_WAIT)
+        ready(api, bid, pub)
+        time.sleep(POLL_WAIT)
+        st = status()
+        assert (st["collector"], st["database"]) == ("ok", "ok")
+        # 1. the database refuses new series (a column default that violates the CHECK)
+        sql("ALTER TABLE series ALTER COLUMN direction SET DEFAULT 'invalid'", fetch=False)
+        pub("broken/a", "1")
+        st = wait(lambda: (s := status())["collector"] != "ok" and s, 10, 0.3, "status not ok")
+        assert (st["collector"], st["database"]) == ("write_error", "write_error")
+        assert "CheckViolation" in (st["database_problem"] or ""), st
+        ev = wait(lambda: sql("SELECT text FROM event WHERE kind='write_error'"), 10, 0.3, "event write_error")
+        assert len(ev) == 1 and "CheckViolation" in ev[0][0], ev
+        time.sleep(POLL_WAIT * 2)      # the loop's next successful database actions do not reset it
+        assert (status()["collector"], status()["database"]) == ("write_error", "write_error")
+        assert sql("SELECT count(*) FROM series WHERE topic LIKE 'broken/%'")[0][0] == 0
+        # 2. series work again, but the values are refused (trigger on reading): stays visible, no second start event
+        sql("ALTER TABLE series ALTER COLUMN direction SET DEFAULT 'consumption'", fetch=False)
+        sql("CREATE FUNCTION test_refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$", fetch=False)
+        sql("CREATE TRIGGER test_refuse BEFORE INSERT ON reading FOR EACH ROW EXECUTE FUNCTION test_refuse()", fetch=False)
+        n = count()
+        pub("broken/c", "3")
+        wait(lambda: count() > n + 1, 10, 0.3, "storage reports refused values")
+        assert status()["database"] == "write_error"
+        assert sql("SELECT count(*) FROM event WHERE kind='write_error'")[0][0] == 1
+        # 3. writes work again: the held values are stored, the status is ok after the quiet time, event write_recovered
+        sql("DROP TRIGGER test_refuse ON reading", fetch=False)
+        wait(lambda: sql("SELECT count(*) FROM reading m JOIN series r ON r.id=m.series_id WHERE r.topic='broken/c'")[0][0] == 1,
+             10, 0.3, "held value stored")
+        st = wait(lambda: (s := status())["database"] == "ok" and s, 15, 0.5, "status ok again")
+        assert st["collector"] == "ok" and st["database_problem"] is None, st
+        wait(lambda: sql("SELECT count(*) FROM event WHERE kind='write_recovered'")[0][0] == 1, 10, 0.3, "event write_recovered")
+    finally:
+        col.stop()
+        sql("DROP TRIGGER IF EXISTS test_refuse ON reading", fetch=False)
+        sql("DROP FUNCTION IF EXISTS test_refuse()", fetch=False)
+        sql("ALTER TABLE series ALTER COLUMN direction SET DEFAULT 'consumption'", fetch=False)
 
 
 # ---------- No publish (G) ----------

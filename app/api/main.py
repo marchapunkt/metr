@@ -192,8 +192,16 @@ def status():
         dbs = "ok"
     except psycopg.Error:
         dbs = "error"
-    return {"app": "ok", "database": dbs,
-            "database_problem": T(_db_problem[0], **_db_problem[1]) if _db_problem else None, "collector": "ok" if c else "unreachable",
+    # The collector writes through its own connection: when the database refuses its values (write_error) or it cannot
+    # reach the database, the status must say so even though the app's own test query works.
+    cdb = (c or {}).get("database")
+    if dbs == "ok" and cdb in ("error", "write_error"):
+        dbs = cdb
+    we = (c or {}).get("write_error")
+    problem = T(_db_problem[0], **_db_problem[1]) if _db_problem else \
+        T("db_write_error", since=we["since"], count=we["count"], error=we["error"]) if we else None
+    return {"app": "ok", "database": dbs, "database_problem": problem,
+            "collector": "unreachable" if not c else "write_error" if cdb == "write_error" else "ok",
             "key_present": secret.present(), "key_mode_ok": secret.mode_ok(),
             "brokers": _all_status(c),
             # discarded: collector (text, errors, counter outliers) plus counter outliers of the HTTP ingest

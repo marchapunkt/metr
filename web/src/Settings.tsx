@@ -368,7 +368,7 @@ function SystemPage() {
     let gone = false;
     const load = () => {
       get<{ collector: string; database: string; key_present: boolean; key_mode_ok: boolean; discarded: number | null; buffer: number | null }>("/api/status")
-        .then((d) => { if (!gone) setSys({ collector: d.collector === "ok", database: d.database === "ok", keyPresent: d.key_present, keyModeOk: d.key_mode_ok, discarded: d.discarded, buffer: d.buffer }); }).catch(() => {});
+        .then((d) => { if (!gone) setSys({ collector: d.collector === "ok" || d.collector === "write_error", database: d.database === "ok", writeError: d.collector === "write_error" || d.database === "write_error", keyPresent: d.key_present, keyModeOk: d.key_mode_ok, discarded: d.discarded, buffer: d.buffer }); }).catch(() => {});
       loadEvents().then((e) => { if (!gone) setEvents(e); }).catch(() => {});
     };
     load(); const t = setInterval(load, 5000);
@@ -383,8 +383,8 @@ function SystemPage() {
         <h2 id="s-title">{T.settings.system}</h2>
         {!sys ? <p className="small" role="status">{T.load}</p> : (
           <dl className="data-items">
-            <div><dt>{T.settings.collector}</dt><dd><Status kind={sys.collector ? "ok" : "error"} text={sys.collector ? T.settings.running : T.settings.notReachable} /><span className="small">{T.settings.brokerStand(ok, mqtt.length, time(now))}</span></dd></div>
-            <div><dt>{T.settings.database}</dt><dd><Status kind={sys.database ? "ok" : "error"} text={sys.database ? T.settings.reachable : T.settings.error} />{sys.buffer ? <span className="small">{T.settings.buffer(sys.buffer)}</span> : null}</dd></div>
+            <div><dt>{T.settings.collector}</dt><dd><Status kind={!sys.collector ? "error" : sys.writeError ? "warn" : "ok"} text={!sys.collector ? T.settings.notReachable : sys.writeError ? T.settings.discarding : T.settings.running} /><span className="small">{T.settings.brokerStand(ok, mqtt.length, time(now))}</span></dd></div>
+            <div><dt>{T.settings.database}</dt><dd><Status kind={sys.database ? "ok" : "error"} text={sys.database ? T.settings.reachable : sys.writeError ? T.settings.writeFails : T.settings.error} />{sys.buffer ? <span className="small">{T.settings.buffer(sys.buffer)}</span> : null}</dd></div>
             <div><dt>{T.settings.key}</dt><dd><Status kind={sys.keyPresent && sys.keyModeOk ? "ok" : "error"} text={sys.keyPresent ? (sys.keyModeOk ? T.settings.present : T.settings.tooOpen) : T.settings.missing} /><span className="small">{T.settings.keyText}</span></dd></div>
             <div><dt>{T.settings.publication}</dt><dd><strong>{T.settings.never}</strong><span className="small">{T.settings.neverText}</span></dd></div>
           </dl>

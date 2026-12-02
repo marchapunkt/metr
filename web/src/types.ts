@@ -52,6 +52,6 @@ export interface Overview {
   minimum: number | null; maximum: number | null; mean: number | null; count: number; consumption: number | null;
 }
 export interface SystemStatus {
-  collector: boolean; database: boolean; keyPresent: boolean; keyModeOk: boolean; discarded: number | null; buffer: number | null;
+  collector: boolean; database: boolean; writeError: boolean; keyPresent: boolean; keyModeOk: boolean; discarded: number | null; buffer: number | null;
 }
 export interface Retention { rawDays: number | null; databaseBytes: number; rawBytes: number; metricBytes: number; freeBytes: number }

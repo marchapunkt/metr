@@ -35,15 +35,20 @@ TREE_AGE_DAYS = 30   # topics that have not arrived for this long are no longer 
 FIELDS_MAX = int(os.environ.get("METR_TREE_FIELDS_MAX", "500"))
 FIELD_VALUE_MAX = 100
 FIELD_CHARS = 32_000
+# Write failures (a value could not be stored, e.g. the database refuses the INSERT): the status stays "write_error" until
+# no write has failed for this many seconds. A successful write in between does not end it (one series may fail while
+# others work); the event write_error marks the start, write_recovered the end.
+WRITE_ERROR_SECONDS = float(os.environ.get("METR_WRITE_ERROR_SECONDS", "300"))
 
 
 class Storage(threading.Thread):
     """Writes values in batches; survives database outages (buffer in RAM)."""
 
-    def __init__(self):
+    def __init__(self, core=None):
         super().__init__(daemon=True, name="storage")
         self.q: queue.Queue = queue.Queue(maxsize=200_000)
         self.discarded_buffer = 0
+        self.core = core
 
     def put(self, series_id, time, value, delta):
         try:
@@ -72,6 +77,9 @@ class Storage(threading.Thread):
                 batch = []
             except psycopg.Error as e:
                 log.warning("Saving failed, retrying: %s", e.__class__.__name__)
+                # The database refuses the values (not just unreachable: that shows as database error and buffer)
+                if self.core is not None and not isinstance(e, (psycopg.OperationalError, psycopg.InterfaceError)):
+                    self.core.write_failed(e)
                 try:
                     if conn:
                         conn.close()
@@ -247,10 +255,12 @@ class Core:
         self.suspicion: dict[int, tuple] = {}   # counter: held-back value (time, value) until the next value
         self.discarded = 0
         self.lock = threading.RLock()
-        self.storage = Storage()
+        self.storage = Storage(self)
         self.dbconn = None
         self.events: queue.Queue = queue.Queue()
         self.db_error = ""
+        self.write_error: dict | None = None   # persistent write failures (see WRITE_ERROR_SECONDS)
+        self.write_lock = threading.Lock()
         self.ha: dict[tuple, dict] = {}     # discovery: (broker_id, state_topic, field) -> metadata
         self.meta_new = True                # backfill needed (start, new discovery data)
         self.meta_time = 0.0
@@ -264,6 +274,28 @@ class Core:
 
     def event(self, kind, text, broker_id, time=None):
         self.events.put((kind, text, broker_id, time or datetime.now(timezone.utc)))
+
+    def write_failed(self, e: BaseException) -> None:
+        """A value could not be stored. Not reset by the next successful database action of the loop (that hid the
+        failure before): the status stays write_error until no write has failed for WRITE_ERROR_SECONDS."""
+        detail = f"{e.__class__.__name__}: {db.clean_error(e)}"[:300]
+        with self.write_lock:
+            first = self.write_error is None
+            if first:
+                self.write_error = {"since": datetime.now(timezone.utc), "count": 0}
+            self.write_error.update(last=time.monotonic(), count=self.write_error["count"] + 1, error=detail)
+        if first:
+            log.error("Values cannot be stored, they are discarded: %s", detail)
+            self.event("write_error", detail, None)
+
+    def _check_write_error(self) -> None:
+        with self.write_lock:
+            w_ = self.write_error
+            if w_ is None or time.monotonic() - w_["last"] < WRITE_ERROR_SECONDS:
+                return
+            self.write_error = None
+        log.warning("Values are stored again (%d failed writes)", w_["count"])
+        self.event("write_recovered", str(w_["count"]), None)
 
     def _write_events(self):
         while not self.events.empty():
@@ -360,6 +392,7 @@ class Core:
                 self.dbconn = None
                 self.db_error = e.__class__.__name__
                 self.discarded += 1
+                self.write_failed(e)   # the value is lost: visible in the status until writes work again
 
     # --- Sync with the database ---
     def reconcile(self):
@@ -423,6 +456,7 @@ class Core:
         self.storage.start()
         try:
             while True:
+                self._check_write_error()
                 try:
                     self.reconcile()
                     self._write_events()
@@ -443,11 +477,14 @@ class Core:
 
     # --- Info ---
     def status(self):
+        we = self.write_error
         return {
             "brokers": {str(i): {"status": v.status, "since": berlin(v.since), "hint": v.error,
                                  "last_message": berlin(v.last), "topics": len(v.tree)}
                         for i, v in self.verb.items()},
-            "discarded": self.discarded, "database": "error" if self.db_error else "ok",
+            "discarded": self.discarded,
+            "database": "error" if self.db_error else "write_error" if we else "ok",
+            "write_error": None if we is None else {"since": berlin(we["since"]), "count": we["count"], "error": we["error"]},
             "buffer": self.storage.q.qsize(),
         }
 
