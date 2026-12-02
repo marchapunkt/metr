@@ -14,6 +14,7 @@ import { linkerRand, tagesanfang, periodenAnfang, verschiebe, datumText } from "
 const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : undefined; };
 const API = arg("--api"), MQTT = arg("--mqtt"), STACK = arg("--stack");
 if (!API || !MQTT) { console.error("Aufruf: node dev/bedienmuster-test.mjs --api <URL> --mqtt <host:port> [--stack <stack.sh>]"); process.exit(2); }
+const DROSSEL = Number(process.env.BEDIENMUSTER_DROSSEL || 1);   // CPU throttling factor for the browser (development aid, simulates slow CI runners)
 const BASIS = API.replace(/\/$/, "");
 // Die Feldreihenfolge von <input type=date> bei Tastatureingabe (TT MM JJJJ oder MM TT JJJJ) richtet sich in Chromium nach der Sprache des Prozesses
 // (LANGUAGE/LANG), nicht nach der Kontext-Locale. Ohne feste Sprache hängt der Test sonst vom Rechner ab (GitHub-Runner: en-US, Lab: de-DE).
@@ -70,6 +71,7 @@ async function neu(breite = 1440, hoehe = 900, hash = "dashboard") {
   await grundzustand();
   const ctx = await browser.newContext({ viewport: { width: breite, height: hoehe }, acceptDownloads: true, locale: "de-DE", timezoneId: "UTC" });
   const page = await ctx.newPage();
+  if (DROSSEL > 1) await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: DROSSEL });   // slow-runner simulation
   page.on("pageerror", (e) => ok("keine Seitenfehler", false, e.message));
   await page.goto(BASIS + "/#/" + hash);
   await page.waitForSelector(".app");
@@ -852,6 +854,8 @@ try {
     const hexe = () => page.evaluate(() => Object.fromEntries(["grund", "karte", "akzent"].map((e) => [e, document.querySelector(`[data-hex="${e}"]`).value.toUpperCase()])));
     const koerper = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     const ampel = (id) => page.locator(`[data-pruefung="${id}"]`).getAttribute("data-ampel");
+    // wait for an expected end state (not for any change): the hex fields follow the state, a read right after a click can be early on a slow runner
+    const hexBis = (erwartet, ms = 3000) => bis(async () => { const h = await hexe(); return Object.keys(erwartet).every((e) => h[e] === erwartet[e]); }, ms);
     const setzeHex = async (e, h) => { await page.locator(`[data-hex="${e}"]`).fill(h); await page.locator(`[data-hex="${e}"]`).blur(); };
     await page.getByRole("button", { name: "Eigenes Theme erstellen" }).click();
     ok("Designer öffnet unter Einstellungen › Darstellung › Eigenes Theme", await bis(async () => (await page.evaluate(() => location.hash)) === "#/settings/darstellung/designer" && (await page.getByRole("heading", { name: "Eigenes Theme" }).count()) === 1, 3000));
@@ -860,17 +864,26 @@ try {
     await page.locator("[data-palette-gruppe]").selectOption("ozean");
     const pal = JSON.parse(await readFile(new URL("../src/theme/paletten.json", import.meta.url), "utf8")).gruppen.find((g) => g.id === "ozean").paletten[0];
     await page.locator(`[data-palette="${pal.id}"]`).click();
+    await bis(async () => { const h = Object.values(await hexe()); return new Set(h).size === 3 && h.every((x) => pal.farben.includes(x)); }, 3000);
     const h1 = await hexe();
     ok("Palette übernommen: drei verschiedene Farben aus der Palette", new Set(Object.values(h1)).size === 3 && Object.values(h1).every((x) => pal.farben.includes(x)), JSON.stringify(h1));
     ok("ganze Oberfläche zeigt den neuen Hintergrund sofort", await bis(async () => (await koerper()) === rgbVon(h1.grund), 3000), await koerper());
     ok("Alternativen angeboten", (await page.locator("[data-alternative]").count()) >= 2);
+    // Regression: a hex field that keeps focus (a tap on a button does not move focus in Safari; a script click never does)
+    // must follow a new distribution like the other fields. Before, the focus guard left it on the old value while the page changed.
+    await page.locator('[data-hex="akzent"]').focus();
+    await page.evaluate(() => document.querySelector('[data-alternative="2"]').click());
+    ok("Alternative while a hex field has focus: all three hex fields follow the state", await bis(async () => {
+      const h = await hexe(), akzentVar = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--akzent").trim().toUpperCase());
+      return JSON.stringify(h) !== JSON.stringify(h1) && (await koerper()) === rgbVon(h.grund) && akzentVar === h.akzent;
+    }, 3000), JSON.stringify(await hexe()));
     await page.locator('[data-alternative="1"]').click();
-    // Das Hex-Feld folgt dem Zustand über einen Effekt (ein Bild später): erst warten, bis es sich geändert hat, nicht sofort lesen.
+    // wait until the fields have changed instead of reading right after the click
     await bis(async () => JSON.stringify(await hexe()) !== JSON.stringify(h1), 3000);
     const h2 = await hexe();
     ok("Alternative gewählt: andere Verteilung", JSON.stringify(h2) !== JSON.stringify(h1));
     await page.locator("[data-tauschen]").click();
-    await bis(async () => JSON.stringify(await hexe()) !== JSON.stringify(h2), 3000);
+    await hexBis({ grund: h2.karte, karte: h2.grund, akzent: h2.akzent });
     const h3 = await hexe();
     ok("Ebenen tauschen: Hintergrund und Vordergrund getauscht", h3.grund === h2.karte && h3.karte === h2.grund && h3.akzent === h2.akzent);
     // Ebene ändern: per Hex-Eingabe und per Farbfeld (auch mit der Tastatur)
@@ -882,16 +895,17 @@ try {
     await page.locator('[data-ebene="grund"] select').selectOption("pastell");
     const erstes = await felder.first().getAttribute("data-farbfeld");
     await felder.first().click();
-    ok("Farbfeld setzt den Hintergrund", (await hexe()).grund === erstes);
+    ok("Farbfeld setzt den Hintergrund", await hexBis({ grund: erstes }));
     await felder.first().focus(); await page.keyboard.press("ArrowRight"); await page.keyboard.press("Enter");
     const zweites = await felder.nth(1).getAttribute("data-farbfeld");
-    ok("Farbfelder per Tastatur (Pfeil, Enter)", (await hexe()).grund === zweites, `${(await hexe()).grund} ${zweites}`);
+    ok("Farbfelder per Tastatur (Pfeil, Enter)", await hexBis({ grund: zweites }), `${(await hexe()).grund} ${zweites}`);
     // Lesbarkeit: Ampel je Kombination, Erklärung und „Lesbar machen“
     await setzeHex("grund", "#ffffff"); await setzeHex("karte", "#f0f0f0"); await setzeHex("akzent", "#ffff00");
     ok("Ampel rot bei Text und Akzent-Text", (await ampel("text")) === "schlecht" && (await ampel("akzentText")) === "schlecht");
     ok("Erklärung zum Problem sichtbar", (await page.locator('[data-pruefung="text"]').innerText()).includes("Ziel 4,5:1"));
     await page.locator('[data-lesbar="text"]').click(); await page.locator('[data-lesbar="akzentText"]').click();
     if (await page.locator('[data-lesbar="rand"]').count()) await page.locator('[data-lesbar="rand"]').click();
+    await bis(async () => (await ampel("text")) === "gut" && (await ampel("akzentText")) === "gut", 3000);
     const h4 = await hexe();
     ok("Lesbar machen: Text und Akzent-Text grün, Farben nur abgestuft", (await ampel("text")) === "gut" && (await ampel("akzentText")) === "gut" && h4.grund === "#FFFFFF" && h4.karte !== "#F0F0F0" && h4.akzent !== "#FFFF00", JSON.stringify(h4));
     // Freie Farben: Hex-Code ohne #, dreistellig, mit Leerzeichen aus der Zwischenablage, ungültig, Farbwähler, Kennzeichnung
@@ -947,6 +961,7 @@ try {
     // Speichern mit Namen: erscheint neben den festen Themes, ist die Wahl dieses Browsers
     await page.locator('[data-palette-gruppe]').selectOption("metr");
     await page.locator('[data-palette="ivory"]').click();
+    await hexBis({ grund: "#F3ECE9", karte: "#234E4B", akzent: "#EC6745" });
     const hI = await hexe();
     ok("METR-Palette übernimmt die Ebenen exakt", hI.grund === "#F3ECE9" && hI.karte === "#234E4B" && hI.akzent === "#EC6745", JSON.stringify(hI));
     await setzeHex("grund", "#eef2f7"); await setzeHex("karte", "#14213d"); await setzeHex("akzent", "#fca312");
@@ -962,7 +977,7 @@ try {
     ok("Neuladen ohne App-Skript: Browserwahl samt Farben schon da (kein Flackern)", (await page.evaluate(() => document.documentElement.getAttribute("data-theme"))) === id && (await koerper()) === rgbVon("#EEF2F7"), await koerper());
     await ctx.unroute(/\/assets\/.*\.js$/);
     await page.goto(BASIS + "/#/settings/darstellung/designer/" + id); await page.reload(); await page.waitForSelector("[data-designer-standard]");
-    ok("Bearbeiten lädt das gespeicherte Theme", (await page.locator("[data-designer-name]").inputValue()) === "Test Designer" && (await hexe()).akzent === "#FCA312");
+    ok("Bearbeiten lädt das gespeicherte Theme", await bis(async () => (await page.locator("[data-designer-name]").inputValue()) === "Test Designer" && (await hexe()).akzent === "#FCA312", 3000));
     ok("freie Farbe nach Speichern und Neuladen erhalten und als eigene Farbe gekennzeichnet", (await page.locator('[data-eigene-farbe="akzent"]').count()) === 1 && (await page.locator('[data-farbwaehler="akzent"]').inputValue()) === "#fca312");
     // Als Standard für die Installation
     await page.locator("[data-designer-standard]").click();
@@ -1450,7 +1465,7 @@ try {
       await sj("PUT", "/api/darstellung", { standard: "tahini", stil: "offen", wirkung: "messgeraet" });
       await page.goto(BASIS + "/#/settings/darstellung");
       ok("Standard der Installation ist Messgerät, ohne eigene Wahl", await bis(async () => (await wirkung()) === "messgeraet,"));
-      ok("vier Werte zur Wahl, Standard gekennzeichnet", (await page.locator("[data-wirkung-wahl]").count()) === 4 && /Standard/.test(await page.locator('[data-wirkung-wahl="messgeraet"]').innerText()));
+      ok("vier Werte zur Wahl, Standard gekennzeichnet", await bis(async () => (await page.locator("[data-wirkung-wahl]").count()) === 4 && /Standard/.test(await page.locator('[data-wirkung-wahl="messgeraet"]').innerText()), 5000));   // wait: the page renders after the data attribute is set
       await page.locator('[data-wirkung-wahl="ebenen"]').click();
       ok("Wahl wirkt sofort und gilt für diesen Browser", await bis(async () => (await wirkung()) === "ebenen,ebenen") && (await page.locator('[data-wirkung-wahl="ebenen"]').getAttribute("aria-checked")) === "true");
       // Kein Flackern: das Attribut steht nach dem Skript im Kopf, bevor ein Modul läuft (readyState interactive kommt vor den Modulen)

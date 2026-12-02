@@ -196,14 +196,17 @@ export function DesignerSeite({ id }: { id?: string }) {
 /** Farbwähler einer Ebene: aktuelle Farbe, Hex-Eingabe und aufklappbare Farbfelder aus den Paletten (Gruppe filterbar). */
 function EbenenWahl({ ebene, wert, setze, offen, umschalten, gruppe, setGruppe }: { ebene: Ebene; wert: string; setze: (f: string) => void; offen: boolean; umschalten: () => void; gruppe: string; setGruppe: (g: string) => void }) {
   const e = t.ebenen[ebene];
-  const [roh, setRoh] = useState(wert);
-  const feldRef = useRef<HTMLInputElement>(null);
-  // Der Feldtext wird nie überschrieben, solange das Feld den Fokus hat (sonst stört die Rückschreibung beim Tippen).
-  useEffect(() => { if (document.activeElement !== feldRef.current) setRoh(wert); }, [wert]);
+  // The field text is derived from the state (`wert`) in the same render. Only text the user is typing is kept as a draft,
+  // bound to the value it was typed against; as soon as `wert` changes from outside (palette, swap, swatch, colour picker)
+  // the draft no longer applies. No effect copies the state into the field, so the field cannot lag behind
+  // or overwrite a newer value with an older one. While the field has focus the draft always stays (typing is not disturbed).
+  const [entwurf, setEntwurf] = useState<{ text: string; fuer: string } | null>(null);
+  const [fokus, setFokus] = useState(false);
+  const roh = entwurf && (fokus || entwurf.fuer === wert) ? entwurf.text : wert;
   const falsch = roh.trim() !== "" && normHex(roh) === null;
   const eigen = !ALLE_PALETTEN.some((p) => p.farben.some((f) => f.toUpperCase() === wert.toUpperCase()));
   const hexId = `ebene-${ebene}-hex`, hexInfo = `ebene-${ebene}-hex-info`;
-  const uebernehmen = () => { const n = normHex(roh); if (n) { setze(n); setRoh(n); } };
+  const uebernehmen = () => { const n = normHex(roh); if (n) { setze(n); setEntwurf(null); } };
   const feldId = `ebene-${ebene}-felder`;
   return (
     <div className="ebene" data-ebene={ebene}>
@@ -213,11 +216,11 @@ function EbenenWahl({ ebene, wert, setze, offen, umschalten, gruppe, setGruppe }
       </div>
       <div className="ebene-steuer">
         <label className="feld feld-hex" htmlFor={hexId}><span>{t.hexBeschriftung}</span>
-          <input id={hexId} ref={feldRef} value={roh} placeholder={t.hexPlatzhalter} spellCheck={false} autoComplete="off" autoCapitalize="off" autoCorrect="off" inputMode="text" aria-label={t.hex(e.name)}
+          <input id={hexId} value={roh} onFocus={() => setFokus(true)} placeholder={t.hexPlatzhalter} spellCheck={false} autoComplete="off" autoCapitalize="off" autoCorrect="off" inputMode="text" aria-label={t.hex(e.name)}
             aria-invalid={falsch} aria-describedby={hexInfo} data-hex={ebene}
-            onChange={(x) => { setRoh(x.target.value); if (/^\s*#?[0-9A-Fa-f]{6}\s*$/.test(x.target.value)) { const n = normHex(x.target.value); if (n) setze(n); } }}
+            onChange={(x) => { const text = x.target.value; let fuer = wert; if (/^\s*#?[0-9A-Fa-f]{6}\s*$/.test(text)) { const n = normHex(text); if (n) { setze(n); fuer = n; } } setEntwurf({ text, fuer }); }}
             onKeyDown={(x) => { if (x.key === "Enter") { x.preventDefault(); uebernehmen(); } }}
-            onBlur={() => { const n = normHex(roh); if (n) { setze(n); setRoh(n); } }} />
+            onBlur={() => { setFokus(false); const n = normHex(roh); if (n) { setze(n); setEntwurf(null); } }} />
         </label>
         <label className="feld feld-waehler"><span>{t.farbwaehlerBeschriftung}</span>
           <input type="color" value={wert.toLowerCase()} aria-label={t.farbwaehler(e.name)} data-farbwaehler={ebene} onChange={(x) => setze(x.target.value.toUpperCase())} />
