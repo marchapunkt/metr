@@ -1,0 +1,15 @@
+configuration:
+  sprache:
+    name: Language
+    description: Language of the web UI and messages. "auto" follows the language of Home Assistant.
+  zeitzone:
+    name: Time zone
+    description: Time zone for days, weeks and statistics, for example Europe/Berlin. Empty follows Home Assistant.
+  mcp:
+    name: Allow MCP for AI agents
+    description: Allows MCP access on the direct port. You then switch it on in the web UI (Settings › System), where it needs an access key.
+  basis_url:
+    name: Address for links
+    description: Address at which people open the web UI (used in links that agents send). Empty means Home Assistant.
+network:
+  8095/tcp: Direct access (web UI with its own login, MCP for agents). Leave empty to use Home Assistant only.

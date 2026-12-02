@@ -1,0 +1,86 @@
+#!/bin/bash
+# Start im Home-Assistant-Add-on: PostgreSQL (nur Unix-Socket im Container), Collector und App.
+# Endet einer der drei, stoppt das Add-on mit Fehler; der Supervisor startet es neu (Watchdog).
+# Optionen aus /data/options.json; Zeitzone und Sprache ohne Angabe aus Home Assistant (/core/api/config).
+set -euo pipefail
+OPT=/data/options.json
+PY=/opt/metr/bin/python
+SOCK=/run/postgresql
+SUPERVISOR="${HA_SUPERVISOR_URL:-http://supervisor/core}"
+log() { echo "[$(date +%H:%M:%S)] $*"; }
+opt() { "$PY" - "$OPT" "$1" <<'PY' 2>/dev/null || true
+import json, sys
+try:
+    v = json.load(open(sys.argv[1])).get(sys.argv[2], "")
+except (OSError, ValueError):
+    v = ""
+print(("an" if v else "aus") if isinstance(v, bool) else ("" if v is None else v))
+PY
+}
+ha_config() { SUPERVISOR="$SUPERVISOR" "$PY" - "$1" <<'PY' 2>/dev/null || true
+import json, os, sys, urllib.request
+t = os.environ.get("SUPERVISOR_TOKEN", "")
+if t:
+    r = urllib.request.Request(os.environ["SUPERVISOR"] + "/api/config", headers={"Authorization": "Bearer " + t})
+    try:
+        print(json.load(urllib.request.urlopen(r, timeout=5)).get(sys.argv[1], "") or "")
+    except Exception:
+        pass
+PY
+}
+
+# --- Daten in /data ---
+mkdir -p /data/postgres /data/geheim "$SOCK"
+chmod o+x /data   # postgres (uid 70) muss in /data hinein, auch wenn der Ordner nur dem Besitzer offen ist
+chown postgres:postgres /data/postgres "$SOCK"
+chmod 700 /data/postgres
+if [ ! -s /data/postgres/PG_VERSION ]; then
+  log "Neue Datenbank in /data/postgres"
+  gosu postgres initdb -D /data/postgres -U mqtt --auth-local=trust --auth-host=reject -E UTF8 --locale=C >/dev/null
+fi
+if [ ! -s /data/geheim/schluessel ]; then
+  (cd /srv && "$PY" -m app.geheim neu /data/geheim/schluessel)
+fi
+chown -R 10010:10010 /data/geheim
+chmod 700 /data/geheim
+chmod 600 /data/geheim/schluessel
+
+# --- Optionen ---
+ZEITZONE="$(opt zeitzone)"; [ -n "$ZEITZONE" ] || ZEITZONE="$(ha_config time_zone)"; [ -n "$ZEITZONE" ] || ZEITZONE=Europe/Berlin
+SPRACHE="$(opt sprache)"; if [ -z "$SPRACHE" ] || [ "$SPRACHE" = auto ]; then SPRACHE="$(ha_config language | cut -c1-2)"; fi
+case "$SPRACHE" in de|en) ;; *) SPRACHE=en ;; esac
+MCP="$(opt mcp)"; [ -n "$MCP" ] || MCP=aus
+BASIS_URL="$(opt basis_url)"
+log "Zeitzone $ZEITZONE, Sprache $SPRACHE, MCP $MCP"
+
+# --- PostgreSQL mit TimescaleDB: kein TCP, nur der Socket im Container ---
+gosu postgres postgres -D /data/postgres -c listen_addresses='' -c unix_socket_directories="$SOCK" \
+  -c shared_preload_libraries=timescaledb -c timescaledb.telemetry_level=off -c max_connections=40 \
+  -c timezone="$ZEITZONE" -c log_timezone="$ZEITZONE" &
+PG=$!
+for _ in $(seq 1 60); do gosu postgres pg_isready -q -h "$SOCK" -U mqtt -d postgres && break; sleep 1; done
+gosu postgres pg_isready -q -h "$SOCK" -U mqtt -d postgres || { log "PostgreSQL startet nicht"; exit 1; }
+gosu postgres psql -h "$SOCK" -U mqtt -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='mqtt'" | grep -q 1 \
+  || gosu postgres createdb -h "$SOCK" -U mqtt mqtt
+
+# --- Collector und App (Benutzer 10010, nie root) ---
+export DB_URL="postgresql://mqtt@/mqtt?host=$SOCK" MQTT_SCHLUESSEL=/data/geheim/schluessel \
+  ZEITZONE="$ZEITZONE" TZ="$ZEITZONE" SPRACHE="$SPRACHE" PORT=8095 COLLECTOR_URL=http://127.0.0.1:8096 \
+  COLLECTOR_PORT=8096 COLLECTOR_BIND=127.0.0.1 LOGIN=an INGRESS=an HA_SUPERVISOR=an MCP_ERLAUBT="$MCP" \
+  MCP_OHNE_TOKEN=aus UPDATE_PRUEFEN=aus BASIS_URL="$BASIS_URL"
+cd /srv
+gosu 10010:10010 "$PY" -m app.collector &
+COL=$!
+gosu 10010:10010 "$PY" -m app.start &
+APP=$!
+ende() {
+  kill -TERM "$APP" "$COL" 2>/dev/null || true
+  wait "$APP" "$COL" 2>/dev/null || true
+  gosu postgres pg_ctl -D /data/postgres stop -m fast >/dev/null 2>&1 || true
+}
+trap 'log "Beenden"; ende; exit 0' TERM INT
+set +e
+wait -n "$PG" "$COL" "$APP"
+log "Ein Dienst ist beendet; das Add-on stoppt (der Supervisor startet es neu)"
+ende
+exit 1

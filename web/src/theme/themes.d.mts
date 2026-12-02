@@ -1,0 +1,12 @@
+import type { Eingabe, Glas } from "./ableitung.mjs";
+export type FestesThemeId = "tahini" | "anthrazit" | "pomelo" | "cherry" | "ivory" | "chocolate";
+export type ThemeBasis = { name: string; karteName: string; akzentName: string; grund: string; karte: string; akzent: string; quelle: string[] };
+export const THEMES: Record<FestesThemeId, ThemeBasis>;
+export const GLAS: Record<FestesThemeId, Omit<Glas, "fallback">>;
+export const FALLBACK: number;
+export const REIHENFOLGE: FestesThemeId[];
+export const STANDARD_THEME: FestesThemeId;
+export type StilId = "offen" | "glas" | "kacheln";
+export const STILE: { id: StilId; name: string }[];
+export const STANDARD_STIL: StilId;
+export function eingabeFest(id: FestesThemeId): Eingabe;

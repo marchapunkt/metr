@@ -1,0 +1,10 @@
+/* Grundskala: --skala steuert alle Pixelangaben (Build-Plugin dev/px-skala.mjs: Npx -> calc(N * var(--px)))
+   und die Wurzelschrift (rem, Tailwind). Unter 1280 px bleibt 100 %. Wahl: Attribut data-groesse (Einstellungen > Darstellung). */
+:root { --skala: 1; --px: calc(1px * var(--skala)); font-size: calc(16px * var(--skala)); }
+@media (min-width: 1280px) {
+  :root { --skala: 0.75; }
+  :root[data-groesse="75"] { --skala: 0.75; }
+  :root[data-groesse="85"] { --skala: 0.85; }
+  :root[data-groesse="100"] { --skala: 1; }
+  :root[data-groesse="115"] { --skala: 1.15; }
+}

@@ -1,0 +1,118 @@
+# metr – Installation mit fertigen Images (ghcr.io). Werte stehen in .env (erzeugt von install.sh).
+# Start: docker compose up -d   Update von Hand: docker compose pull && docker compose up -d
+# Projektname: COMPOSE_PROJECT_NAME in .env. Der Dienst updater läuft nur mit COMPOSE_PROFILES=updater (Standard).
+x-image: &image ${IMAGE:?in .env setzen}:${VERSION:-latest}
+x-db-url: &db_url postgresql://mqtt:${DB_PASSWORT:?in .env setzen}@db:5432/mqtt
+
+services:
+  db:
+    # TimescaleDB, per Digest gepinnt (gleiches Image auf amd64 und arm64)
+    image: timescale/timescaledb:2.32.1-pg17@sha256:2f5e6969faa5cd7f4b075d65f124e30dc50d456b7b807e5c1acd9d51ba7df51c
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mqtt
+      POSTGRES_PASSWORD: ${DB_PASSWORT:?in .env setzen}
+      POSTGRES_DB: mqtt
+      TZ: ${ZEITZONE:-Europe/Berlin}
+    volumes:
+      - daten:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mqtt -d mqtt"]
+      interval: 5s
+      retries: 30
+    # kein Port am Rechner: nur im Compose-Netz erreichbar
+
+  collector:
+    image: *image
+    restart: unless-stopped
+    command: ["python", "-m", "app.collector"]
+    environment:
+      DB_URL: *db_url
+      MQTT_SCHLUESSEL: /geheim/schluessel
+      ZEITZONE: ${ZEITZONE:-Europe/Berlin}
+      TZ: ${ZEITZONE:-Europe/Berlin}
+      SPRACHE: ${SPRACHE:-}   # de oder en; leer = Sprache des Browsers (Dienste ohne Browser: Englisch)
+    volumes:
+      - ./geheim:/geheim:ro
+    depends_on:
+      db: { condition: service_healthy }
+
+  app:
+    image: *image
+    restart: unless-stopped
+    command: ["python", "-m", "app.start"]
+    environment:
+      DB_URL: *db_url
+      LESER_PASSWORT: ${LESER_PASSWORT:-}
+      AGENT_PASSWORT: ${AGENT_PASSWORT:-}
+      COLLECTOR_URL: http://collector:8096
+      MQTT_SCHLUESSEL: /geheim/schluessel
+      PORT: "8095"
+      BASIS_URL: ${BASIS_URL:-}
+      ZEITZONE: ${ZEITZONE:-Europe/Berlin}
+      TZ: ${ZEITZONE:-Europe/Berlin}
+      SPRACHE: ${SPRACHE:-}   # de oder en; leer = Sprache des Browsers
+      LOGIN: ${LOGIN:-an}
+      MCP_OHNE_TOKEN: ${MCP_OHNE_TOKEN:-aus}
+      MCP_HOSTS: ${MCP_HOSTS:-}
+      UPDATE_PRUEFEN: ${UPDATE_PRUEFEN:-an}
+      UPDATE_REPO: ${UPDATE_REPO:-}
+      UPDATER_URL: ${UPDATER_URL:-}
+      UPDATER_TOKEN: ${UPDATER_TOKEN:-}
+      # HTTP-Eingang: eigener Port nur für /eingang/* direkt am Container (ohne Reverse-Proxy).
+      # Absender kommen unverändert an; X-Forwarded-For zählt nur von EINGANG_PROXIES (Standard: niemand).
+      EINGANG_PORT_INTERN: "8098"
+      EINGANG_PORT: ${EINGANG_PORT:-8098}
+      EINGANG_ADRESSE: ${EINGANG_ADRESSE:-}
+      EINGANG_STANDARD_IPS: ${EINGANG_STANDARD_IPS:-}
+      EINGANG_PROXIES: ${EINGANG_PROXIES:-}
+    volumes:
+      - ./geheim:/geheim:ro
+    ports:
+      - "${PORT:-8095}:8095"
+      - "${EINGANG_PORT:-8098}:8098"
+    depends_on:
+      db: { condition: service_healthy }
+      collector: { condition: service_started }
+
+  sicherung:
+    # tägliche Datenbanksicherung nach ./sicherung (SICHERUNG_TAEGLICH=aus schaltet sie ab) und Sicherung vor jedem Update
+    image: *image
+    restart: unless-stopped
+    command: ["python", "-m", "app.sicherung", "schleife"]
+    user: "${BENUTZER_ID:-10010}:${GRUPPEN_ID:-10010}"
+    environment:
+      DB_URL: *db_url
+      ZEITZONE: ${ZEITZONE:-Europe/Berlin}
+      TZ: ${ZEITZONE:-Europe/Berlin}
+      SICHERUNG_TAEGLICH: ${SICHERUNG_TAEGLICH:-an}
+      SICHERUNG_UHRZEIT: ${SICHERUNG_UHRZEIT:-03:30}
+      SICHERUNG_BEHALTEN: ${SICHERUNG_BEHALTEN:-7}
+    volumes:
+      - ./sicherung:/sicherung
+    depends_on:
+      db: { condition: service_healthy }
+
+  updater:
+    # Update per Knopf. Hat den Docker-Socket (= root-Rechte am Rechner), darum: kein Port nach außen, fester Ablauf,
+    # Installationsverzeichnis nur lesend, Zugriff nur mit UPDATER_TOKEN. Abschalten: COMPOSE_PROFILES und
+    # UPDATER_URL in .env leeren. Siehe README, Abschnitt „Update“.
+    image: ${UPDATER_IMAGE:?in .env setzen}:${VERSION:-latest}
+    profiles: ["updater"]
+    restart: unless-stopped
+    environment:
+      PROJEKT: ${COMPOSE_PROJECT_NAME:?in .env setzen}
+      INSTALL_VERZEICHNIS: ${INSTALL_VERZEICHNIS:?in .env setzen}
+      UPDATER_TOKEN: ${UPDATER_TOKEN:?in .env setzen}
+      HOME: /tmp
+      DOCKER_CONFIG: /tmp/.docker
+      TZ: ${ZEITZONE:-Europe/Berlin}   # Zeiten im Update-Protokoll
+    tmpfs: [/tmp]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${INSTALL_VERZEICHNIS}:${INSTALL_VERZEICHNIS}:ro
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  daten:

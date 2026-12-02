@@ -1,0 +1,30 @@
+# METR als Home-Assistant-Add-on. Ein Container: PostgreSQL mit TimescaleDB, Collector und Oberfläche
+# (run.sh startet und überwacht alle drei). Daten in /data (Add-on-Volume, in HA-Sicherungen enthalten).
+name: METR
+version: "0.1.0"
+slug: metr
+description: Measurement, Evaluation, Tracking & Recording – records Home Assistant and MQTT values, statistics, dashboards, MCP for AI agents
+url: https://github.com/marchapunkt/metr
+arch:
+  - amd64
+  - aarch64
+ingress: true
+ingress_port: 8095
+ingress_stream: true
+panel_icon: mdi:chart-timeline-variant
+panel_title: METR
+homeassistant_api: true
+backup: cold
+timeout: 60
+ports:
+  8095/tcp: null
+ports_description:
+  8095/tcp: Direct access (web UI with its own login, MCP for agents). Leave empty to use Home Assistant only.
+options:
+  sprache: auto
+  mcp: false
+schema:
+  sprache: list(auto|de|en)
+  zeitzone: str?
+  mcp: bool
+  basis_url: url?
