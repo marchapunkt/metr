@@ -135,6 +135,11 @@ Under Settings › HTTP input you create a source. Enter the address of the devi
 The device then calls, for example, `http://<computer>:8098/eingang/<key>/heizung/vorlauf?wert=42.5`.
 Port 8098 is open only for these calls. The interface shows the finished commands to copy.
 
+**Docker Desktop (Windows, macOS):** the app sees every sender with the address of the Docker network gateway (for example
+`172.18.0.1`), not with the real address of the device (measured on Windows 11 with Docker Desktop 4.101). A source that allows only
+`192.168.1.0/24` therefore rejects every call. Allow the private Docker range `172.16.0.0/12` for the source instead
+(the rejected address is shown in the source log). The key in the address remains the protection. On Linux the real address arrives.
+
 ## Home Assistant
 
 Two ways, both read only (nothing is ever switched):
@@ -212,7 +217,8 @@ docker compose exec -T db psql -U mqtt -d mqtt -c "SELECT timescaledb_post_resto
 docker compose up -d
 ```
 
-Messages from `pg_restore` about roles that already exist or about the timescaledb extension are harmless.
+Messages from `pg_restore` about roles that already exist or about the timescaledb extension are harmless. The same
+holds for `role ... already exists` from the `CREATE ROLE` line when you restore on the same database server.
 The app sets the role passwords from `.env` at startup.
 
 ## Using your own database server

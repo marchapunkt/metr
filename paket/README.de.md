@@ -125,6 +125,11 @@ Unter Einstellungen › HTTP-Eingang legst du eine Quelle an. Trage dort die Adr
 Das Gerät ruft dann z. B. `http://<rechner>:8098/eingang/<schlüssel>/heizung/vorlauf?wert=42.5` auf.
 Port 8098 ist nur für diese Aufrufe offen. Die Oberfläche zeigt die fertigen Befehle zum Kopieren.
 
+**Docker Desktop (Windows, macOS):** Die App sieht jeden Absender mit der Adresse des Docker-Netz-Gateways (z. B.
+`172.18.0.1`), nicht mit der echten Adresse des Geräts (gemessen unter Windows 11 mit Docker Desktop 4.101). Eine Quelle, die nur
+`192.168.1.0/24` erlaubt, weist deshalb jeden Aufruf ab. Erlaube stattdessen den privaten Docker-Bereich `172.16.0.0/12`
+(die abgewiesene Adresse steht im Protokoll der Quelle). Der Schlüssel in der Adresse bleibt der Schutz. Unter Linux kommt die echte Adresse an.
+
 ## Home Assistant
 
 Zwei Wege, beide nur lesend (es wird nie geschaltet):
@@ -200,7 +205,8 @@ docker compose exec -T db psql -U mqtt -d mqtt -c "SELECT timescaledb_post_resto
 docker compose up -d
 ```
 
-Meldungen von `pg_restore` über schon vorhandene Rollen oder die Erweiterung timescaledb sind harmlos. Die Passwörter
+Meldungen von `pg_restore` über schon vorhandene Rollen oder die Erweiterung timescaledb sind harmlos. Ebenso
+`role ... already exists` bei `CREATE ROLE`, wenn du auf demselben Datenbankserver zurückspielst. Die Passwörter
 der Rollen setzt die App beim Start aus `.env`.
 
 ## Eigener Datenbankserver

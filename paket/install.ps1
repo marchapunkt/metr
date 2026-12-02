@@ -39,6 +39,10 @@ function Get-Setting([string]$Value, [string]$EnvName, [string]$Default) {
 function Test-On([string]$Value) { return @('on', 'yes', 'true', '1', 'an', 'ja') -contains $Value.ToLowerInvariant() }
 function Write-Step([string]$Text) { Write-Host ''; Write-Host "==> $Text" }
 function Stop-Install([string]$Text) { Write-Host ''; Write-Host "ERROR: $Text" -ForegroundColor Red; exit 1 }
+# After the folder and .env exist a second run of this script refuses to start (it never overwrites .env), so say how to go on.
+function Stop-After-Setup([string]$Text) {
+    Stop-Install "$Text`nThe folder and .env are kept ($Dir). Fix the cause (for example a busy port: change METR_PORT or METR_INGEST_PORT in .env), then run 'docker compose up -d' in that folder. Do not run this script again; it would not change anything."
+}
 
 # Runs docker with the given arguments. Native error output must not turn into PowerShell errors (Windows PowerShell 5.1).
 function Invoke-Docker([string[]]$DockerArgs, [switch]$Quiet) {
@@ -182,14 +186,14 @@ Push-Location -LiteralPath $Dir
 try {
     if (Test-On $Pull) {
         Write-Step 'Pulling the images (this takes a few minutes the first time)'
-        if (-not (Invoke-Docker @('compose', 'pull'))) { Stop-Install 'docker compose pull failed (see above).' }
+        if (-not (Invoke-Docker @('compose', 'pull'))) { Stop-After-Setup 'docker compose pull failed (see above).' }
     }
     if (-not (Test-On $Start)) {
         Write-Step "Not started (Start=no). Start with: docker compose up -d (in the folder $Dir)"
         exit 0
     }
     Write-Step 'Starting the services'
-    if (-not (Invoke-Docker @('compose', 'up', '-d'))) { Stop-Install 'docker compose up -d failed (see above).' }
+    if (-not (Invoke-Docker @('compose', 'up', '-d'))) { Stop-After-Setup 'docker compose up -d failed (see above).' }
 
     Write-Step 'Waiting for the web interface to answer (3 minutes at most)'
     $until = (Get-Date).AddMinutes(3)
@@ -201,7 +205,7 @@ try {
         } catch { Start-Sleep -Seconds 3 }
     }
     if (-not $ready) {
-        Stop-Install "The web interface does not answer yet. Check the state with: docker compose ps and docker compose logs app (in the folder $Dir)"
+        Stop-After-Setup "The web interface does not answer yet. Check the state with: docker compose ps and docker compose logs app (in the folder $Dir)"
     }
 } finally { Pop-Location }
 

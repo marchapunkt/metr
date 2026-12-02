@@ -138,6 +138,20 @@ def test_install_ps1_is_plain_ascii_and_powershell_5_safe():
     assert keys == sh - {"METR_INSTALL_DIR", "METR_UID", "METR_GID"}, (keys ^ sh)
 
 
+def test_install_ps1_failure_after_setup_explains_how_to_go_on():
+    """A failed pull/up leaves .env behind, and a second run refuses to start: the error must say what to do instead."""
+    text = (PAKET / "install.ps1").read_text()
+    for step in ("docker compose pull failed", "docker compose up -d failed", "The web interface does not answer yet"):
+        assert re.search(r"Stop-After-Setup .{0,3}" + step, text), step
+    assert "Do not run this script again" in text and "docker compose up -d" in text.split("function Stop-After-Setup")[1][:600]
+
+
+def test_readme_documents_docker_desktop_sender_address():
+    """Docker Desktop shows every sender as the gateway address; both READMEs must tell how to allow it."""
+    for name in ("README.md", "README.de.md"):
+        assert "172.16.0.0/12" in (PAKET / name).read_text(), name
+
+
 def pwsh_available() -> bool:
     try:
         return subprocess.run([*D, "image", "inspect", PWSH_IMAGE], capture_output=True, timeout=30).returncode == 0
