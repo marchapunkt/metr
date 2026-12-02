@@ -1,14 +1,14 @@
 configuration:
-  sprache:
+  language:
     name: Sprache
     description: Sprache der Oberfläche und der Meldungen. „auto“ übernimmt die Sprache von Home Assistant.
-  zeitzone:
+  timezone:
     name: Zeitzone
     description: Zeitzone für Tage, Wochen und Kennzahlen, z. B. Europe/Berlin. Leer übernimmt die Zeitzone von Home Assistant.
   mcp:
     name: MCP für KI-Agenten erlauben
     description: Erlaubt den MCP-Zugang über den direkten Port. Eingeschaltet wird er danach in der Oberfläche (Einstellungen › System) und braucht dort einen Zugangsschlüssel.
-  basis_url:
+  base_url:
     name: Adresse für Links
     description: Adresse, unter der Menschen die Oberfläche öffnen (für Links, die Agenten schicken). Leer = Home Assistant.
 network:

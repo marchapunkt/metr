@@ -1,0 +1,50 @@
+/* Finish (02.12.2026): three directions via the data-finish attribute on the root element (layers, material, instrument); flat or no attribute means none of this applies.
+   Only values (shadows, gradients, light edges, scales) are defined here as --depth-* variables; each app decides which class carries them.
+   The colors per theme come from themeCss(..., { depth: true }) (depthTokens in theme/derivation.mjs, contrast checked there):
+   --depth-tone, --depth-strength, --depth-tone-k, --depth-strength-k, --depth-light, --depth-plate, --depth-level, --depth-menu-top/-bottom, --depth-accent-top/-bottom, --depth-border-g/-k, --depth-gloss.
+     layers     Layers:    elevation levels 1 to 4 made of multi-layer shadows tinted by the theme; bar above the content; light from the top left.
+     material   Material:  gradient on accent surfaces, light edge on top, inner shadow in inputs, gloss on glass, glow in the accent color.
+     instrument Instrument: scale marks as structure; digits and status displays in the font and color of the logo (the app supplies the brand colors). */
+:root[data-finish] {
+  --depth-t: var(--depth-tone, #1d2137);
+  --depth-f: var(--depth-strength, 1);
+  /* Bar above the content (layers and instrument): shadow to the right (phone: upward) */
+  --depth-bar: 1px 0 0 color-mix(in srgb, var(--depth-t) calc(8% * var(--depth-f)), transparent), 10px 0 22px -8px color-mix(in srgb, var(--depth-t) calc(28% * var(--depth-f)), transparent), 36px 0 72px -24px color-mix(in srgb, var(--depth-t) calc(30% * var(--depth-f)), transparent);
+  --depth-bar-bottom: 0 -1px 0 color-mix(in srgb, var(--depth-t) calc(6% * var(--depth-f)), transparent), 0 -8px 24px -10px color-mix(in srgb, var(--depth-t) calc(26% * var(--depth-f)), transparent);
+}
+:root[data-finish="layers"] {
+  /* Level 1 rests, 2 lifts (hover, metric), 3 floats (menu, message), 4 sits above everything (dialog). Each level: tight contact shadow plus wide, soft shadow. */
+  --depth-height-1: 0 1px 1px color-mix(in srgb, var(--depth-t) calc(9% * var(--depth-f)), transparent), 0 2px 6px -1px color-mix(in srgb, var(--depth-t) calc(10% * var(--depth-f)), transparent);
+  --depth-height-2: 0 1px 2px color-mix(in srgb, var(--depth-t) calc(10% * var(--depth-f)), transparent), 0 6px 14px -4px color-mix(in srgb, var(--depth-t) calc(16% * var(--depth-f)), transparent), 0 16px 32px -12px color-mix(in srgb, var(--depth-t) calc(16% * var(--depth-f)), transparent);
+  --depth-height-3: 0 2px 4px color-mix(in srgb, var(--depth-t) calc(10% * var(--depth-f)), transparent), 0 12px 24px -8px color-mix(in srgb, var(--depth-t) calc(20% * var(--depth-f)), transparent), 0 28px 56px -16px color-mix(in srgb, var(--depth-t) calc(22% * var(--depth-f)), transparent);
+  --depth-height-4: 0 3px 6px color-mix(in srgb, var(--depth-t) calc(12% * var(--depth-f)), transparent), 0 20px 40px -12px color-mix(in srgb, var(--depth-t) calc(26% * var(--depth-f)), transparent), 0 48px 96px -24px color-mix(in srgb, var(--depth-t) calc(30% * var(--depth-f)), transparent);
+  /* Pressed: the surface sinks, a tight inner shadow replaces the outer one */
+  --depth-pressure: inset 0 1px 3px color-mix(in srgb, var(--depth-t) calc(22% * var(--depth-f)), transparent);
+  /* On the 30% surface (bar): same levels with the shadow tone of the card */
+  --depth-k-height-1: 0 1px 1px color-mix(in srgb, var(--depth-tone-k, #000) calc(12% * var(--depth-strength-k, 1)), transparent), 0 2px 5px -1px color-mix(in srgb, var(--depth-tone-k, #000) calc(14% * var(--depth-strength-k, 1)), transparent);
+  --depth-k-height-2: 0 1px 2px color-mix(in srgb, var(--depth-tone-k, #000) calc(14% * var(--depth-strength-k, 1)), transparent), 0 6px 14px -4px color-mix(in srgb, var(--depth-tone-k, #000) calc(22% * var(--depth-strength-k, 1)), transparent);
+  --depth-k-pressure: inset 0 1px 3px color-mix(in srgb, var(--depth-tone-k, #000) calc(26% * var(--depth-strength-k, 1)), transparent);
+  --depth-hub: -1px;
+  --depth-light-hg: radial-gradient(ellipse 85% 75% at 0% 0%, var(--depth-light, transparent) 0%, transparent 62%);
+}
+:root[data-finish="material"] {
+  --depth-accent-history: linear-gradient(180deg, var(--depth-accent-top, var(--accent)) 0%, var(--accent) 55%, var(--depth-accent-bottom, var(--accent)) 100%);
+  --depth-light-edge-g: inset 0 1px 0 var(--depth-border-g, transparent);
+  --depth-light-edge-k: inset 0 1px 0 var(--depth-border-k, transparent);
+  --depth-inner: inset 0 1px 2px color-mix(in srgb, var(--depth-t) calc(20% * var(--depth-f)), transparent), inset 0 0 0 1px color-mix(in srgb, var(--depth-t) calc(4% * var(--depth-f)), transparent);
+  --depth-gloss-history: linear-gradient(180deg, rgb(255 255 255 / var(--depth-gloss, 0)) 0%, rgb(255 255 255 / 0) 42%);
+  --depth-glow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent), 0 0 22px 0 color-mix(in srgb, var(--accent) 55%, transparent), 0 6px 18px -6px color-mix(in srgb, var(--accent) 70%, transparent);
+  --depth-glow-small: 0 0 10px -1px color-mix(in srgb, var(--accent) 70%, transparent);
+  --depth-menu-history: linear-gradient(180deg, var(--depth-menu-top, var(--menu-surface)), var(--depth-menu-bottom, var(--menu-surface)));
+  --depth-taste: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 1px 0 color-mix(in srgb, var(--depth-tone-k, #000) calc(30% * var(--depth-strength-k, 1)), transparent), 0 2px 4px -1px color-mix(in srgb, var(--depth-tone-k, #000) calc(24% * var(--depth-strength-k, 1)), transparent);
+  --depth-pane: linear-gradient(180deg, color-mix(in srgb, var(--depth-plate, transparent) 55%, transparent) 0%, transparent 46%);
+  --depth-rest: 0 1px 2px color-mix(in srgb, var(--depth-t) calc(14% * var(--depth-f)), transparent);
+}
+:root[data-finish="instrument"] {
+  /* Scale: fine marks every 8 px, long marks every 40 px (ruler); color of the input borders (3:1, decoration only) */
+  --depth-scale: repeating-linear-gradient(90deg, var(--edge-2) 0 1px, transparent 1px 40px), repeating-linear-gradient(90deg, color-mix(in srgb, var(--edge-2) 55%, transparent) 0 1px, transparent 1px 8px);
+  --depth-scale-size: 100% 9px, 100% 5px;
+  --depth-digit-weight: 460;
+  --depth-digit-spationierung: -0.04em;
+  --depth-unit-size: 0.42em;
+}

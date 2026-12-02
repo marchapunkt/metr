@@ -1,93 +1,93 @@
 import { useEffect, useState, type DragEvent } from "react";
 import { Activity, ChevronLeft, ChevronRight, Euro, GripVertical, MoreHorizontal, Plus, ListTree, RotateCcw } from "lucide-react";
-import { useDarstellung } from "./darstellung";
-import { useStore, useBaum } from "./store";
-import { ZEITRAEUME } from "./zeitraum";
-import { ausDatum, blaettern, datumText, fensterFuer, KALENDER, passendeVergleiche, passenderVergleich, RASTER, rasterFuer, VERGLEICHE, verschiebe, type Ebene, type Fenster, type Raster, type Vergleich, type Wahl } from "./fenster";
-import { useMenue, type MenuEintrag } from "./menue";
-import { Diagramm, einheitIn } from "./Diagramm";
-import { teileWert } from "./tiefe";
-import { Dialog, Leer, Spark, Status } from "./ui";
-import { TopicBaum } from "./TopicBaum";
-import { PALETTE, linienFarbe } from "./farbe";
-import { FarbDialog } from "./FarbDialog";
+import { useAppearance } from "./appearance";
+import { useStore, useTree } from "./store";
+import { RANGES } from "./range";
+import { fromDate, browse, dateText, windowFor, CALENDAR, matchingComparisons, matchingComparison, INTERVAL, intervalFor, COMPARISONS, shift, type Level, type TimeWindow, type Interval, type Comparison, type Choice } from "./window";
+import { useMenu, type MenuEntry } from "./menu";
+import { Chart, unitIn } from "./Chart";
+import { splitValue } from "./depth";
+import { Dialog, Empty, Spark, Status } from "./ui";
+import { TopicTree } from "./TopicTree";
+import { PALETTE, lineColor } from "./color";
+import { ColorDialog } from "./ColorDialog";
 import { AliasDialog } from "./AliasDialog";
-import { anzeigeName, ohneAlias, topicPfad } from "./alias";
-import { T } from "./texte";
-import { agentName, csvAdresse, euro, holen, ladeKostenKennzahlen, ladeUebersicht, ladeVerbrauch, type KostenPeriode, type VerbrauchReihe } from "./api";
-import { useBalken, useReihenWerte } from "./werte";
-import { datum, datumZeit, jahr, monatJahr, wochentagDatum, zahl, zeit, zeitzoneName } from "./zeit";
-import { gehe } from "./router";
-import type { Dashboard, Darstellung, Kachel, KachelVergleich, Reihe, Uebersicht } from "./types";
+import { displayName, withoutAlias, topicPath } from "./alias";
+import { T } from "./i18n";
+import { agentName, csvAddress, euro, get, loadCostMetrics, loadOverview, loadConsumption, type CostPeriod, type ConsumptionSeries } from "./api";
+import { useBar, useSeriesValues } from "./values";
+import { date, dateTime, year, monthYear, weekdayDate, number, time, timezoneName } from "./time";
+import { walk } from "./router";
+import type { Dashboard, Appearance, Tile, TileComparison, Series, Overview } from "./types";
 
-/** Der Export kommt vom Server (Zeitstempel in der Zeitzone der Installation); der Browser lädt ihn als Datei. */
-function csvExport(k: Kachel, vorhanden: Reihe[], von: number, bis: number, ebene: Ebene) {
-  const ids = k.reihen.map((x) => x.reiheId).filter((id) => vorhanden.some((r) => r.id === id));
+/** The export comes from the server (timestamps in the installation time zone); the browser downloads it as a file. */
+function csvExport(k: Tile, present: Series[], start: number, end: number, level: Level) {
+  const ids = k.seriesList.map((x) => x.seriesId).filter((id) => present.some((r) => r.id === id));
   if (ids.length === 0) return;
-  const a = document.createElement("a"); a.href = csvAdresse(ids, von, bis, k.titel, ebene); a.download = "";
+  const a = document.createElement("a"); a.href = csvAddress(ids, start, end, k.title, level); a.download = "";
   document.body.appendChild(a); a.click(); a.remove();
 }
 
-function NameDialog({ titel, start, ok, zu }: { titel: string; start: string; ok: (n: string) => void; zu: () => void }) {
+function NameDialog({ title, start, ok, close }: { title: string; start: string; ok: (n: string) => void; close: () => void }) {
   const [n, setN] = useState(start);
   return (
-    <Dialog titel={titel} offen zu={zu} aktionen={<><button className="knopf" onClick={zu}>{T.abbrechen}</button><button className="knopf knopf-primaer" disabled={!n.trim()} onClick={() => { ok(n.trim()); zu(); }}>{T.a.uebernehmen}</button></>}>
-      <label className="feld"><span>{T.a.name}</span><input autoFocus value={n} maxLength={60} onChange={(e) => setN(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && n.trim()) { ok(n.trim()); zu(); } }} /></label>
+    <Dialog title={title} open close={close} actions={<><button className="button" onClick={close}>{T.cancel}</button><button className="button button-primary" disabled={!n.trim()} onClick={() => { ok(n.trim()); close(); }}>{T.a.apply}</button></>}>
+      <label className="field"><span>{T.a.name}</span><input autoFocus value={n} maxLength={60} onChange={(e) => setN(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && n.trim()) { ok(n.trim()); close(); } }} /></label>
     </Dialog>
   );
 }
 
-/** Kennzahlen eines Dashboards: gewählte Reihen in Anzeigereihenfolge, ohne Wahl die ersten vier Reihen (nur vorhandene, nicht beendete). */
-export const wirksameKennzahlen = (d: Dashboard, reihen: Reihe[]): string[] => {
-  const ok = reihen.filter((r) => !r.beendet).map((r) => r.id);
-  return d.kennzahlen ? d.kennzahlen.filter((id) => ok.includes(id)) : ok.slice(0, 4);
+/** Metrics of a dashboard: selected series in display order, without a choice the first four series (only existing, not ended). */
+export const effectiveMetrics = (d: Dashboard, seriesList: Series[]): string[] => {
+  const ok = seriesList.filter((r) => !r.ended).map((r) => r.id);
+  return d.metrics ? d.metrics.filter((id) => ok.includes(id)) : ok.slice(0, 4);
 };
-interface KennzahlApi { reihe_id: number; zeit: string | null; wert: number | null; gestern: number | null; gestern_zeit: string | null; vergleich?: string; referenz?: number | null; referenz_zeit?: string | null; seit: string | null; auffaellig: boolean; z: number | null; grund: string }
-/** Wirksamer Vergleich einer Kachel: null = ohne, true = wie im Dashboard gewählt, sonst fest. */
-export const kachelVergleich = (v: KachelVergleich, dashboard: Vergleich): Vergleich | null => (v === false ? null : v === true ? dashboard : v);
+interface MetricApi { series_id: number; time: string | null; value: number | null; yesterday: number | null; yesterday_time: string | null; comparison?: string; reference?: number | null; reference_time?: string | null; since: string | null; anomalous: boolean; z: number | null; base: string }
+/** Effective comparison of a tile: null = none, true = as chosen in the dashboard, otherwise fixed. */
+export const tileComparison = (v: TileComparison, dashboard: Comparison): Comparison | null => (v === false ? null : v === true ? dashboard : v);
 
-/** Kennzahl-Kacheln (Stil Kacheln) beziehungsweise große, dünne Zahlen (Stil Offen): Wert, Vergleich zur gleichen Uhrzeit im gewählten Vergleich
- *  (gestern, vor einer Woche, vor einem Monat, vor einem Jahr), auffällige Abweichung im Akzent;
- *  Zustände ohne Differenz, dafür "seit hh:mm". Reihenfolge per Ziehen, gespeichert im Dashboard (Server). */
-function Kennzahlen({ dashboard, rest }: { dashboard: Dashboard; rest: Reihe[] }) {
+/** Metric tiles (style tiles) or large, thin numbers (style open): value, comparison at the same time of day in the chosen comparison
+ *  (yesterday, a week ago, a month ago, a year ago), notable deviation in the accent;
+ *  states without difference, instead "since hh:mm". Order by dragging, stored in the dashboard (server). */
+function Metrics({ dashboard, rest }: { dashboard: Dashboard; rest: Series[] }) {
   const { s, set } = useStore();
-  const ids = wirksameKennzahlen(dashboard, rest), schluessel = ids.join(","), vg = s.vergleich;
-  const [werte, setWerte] = useState<Record<string, KennzahlApi>>({});
+  const ids = effectiveMetrics(dashboard, rest), key = ids.join(","), vg = s.comparison;
+  const [values, setValues] = useState<Record<string, MetricApi>>({});
   useEffect(() => {
-    if (!schluessel) return;
+    if (!key) return;
     let aus = false;
-    const lade = () => holen<KennzahlApi[]>(`/api/kennzahlen?reihen=${schluessel}&vergleich=${vg}`).then((l) => { if (!aus) setWerte(Object.fromEntries(l.map((x) => [String(x.reihe_id), x]))); }).catch(() => { /* alte Werte bleiben */ });
-    void lade(); const t = window.setInterval(() => void lade(), 60_000);
+    const load = () => get<MetricApi[]>(`/api/metrics?seriesList=${key}&comparison=${vg}`).then((l) => { if (!aus) setValues(Object.fromEntries(l.map((x) => [String(x.series_id), x]))); }).catch(() => { /* old values stay */ });
+    void load(); const t = window.setInterval(() => void load(), 60_000);
     return () => { aus = true; window.clearInterval(t); };
-  }, [schluessel, vg]);
-  const verschiebe = (von: string, nach: string) => set((z) => ({ ...z, dashboards: z.dashboards.map((d) => {
+  }, [key, vg]);
+  const shift = (start: string, to: string) => set((z) => ({ ...z, dashboards: z.dashboards.map((d) => {
     if (d.id !== dashboard.id) return d;
-    const l = wirksameKennzahlen(d, rest).filter((x) => x !== von), i = l.indexOf(nach);
-    l.splice(i < 0 ? l.length : i, 0, von);
-    return { ...d, kennzahlen: l };
+    const l = effectiveMetrics(d, rest).filter((x) => x !== start), i = l.indexOf(to);
+    l.splice(i < 0 ? l.length : i, 0, start);
+    return { ...d, metrics: l };
   }) }));
   if (!ids.length) return null;
   return (
-    <div className="kennzahlen" aria-label={T.dash.kennzahlen}>
+    <div className="metrics" aria-label={T.dash.metrics}>
       {ids.map((id) => {
-        const r = rest.find((x) => x.id === id)!, w = werte[id], e = r.einheit ? " " + r.einheit : "";
-        const n = s.letzte[id]?.wert ?? w?.wert ?? null, zustand = r.typ === "zustand";
-        const text = (x: number | null | undefined) => (x == null ? "–" : zustand ? (x >= 0.5 ? T.a.an : T.a.aus) : zahl(x, 1) + e);
-        // Vergleichswert des gewählten Vergleichs (ältere Server ohne „referenz“: gestern)
-        const ref = w ? (w.vergleich === vg ? w.referenz ?? null : vg === "vortag" ? w.gestern : null) : null;
-        const diff = !zustand && n != null && ref != null ? n - ref : null;
-        const diffText = diff == null ? null : `${diff >= 0 ? "+" : "−"}${zahl(Math.abs(diff), 1)}${e}`;
-        const meta = zustand ? (w?.seit ? T.dash.seit(zeit(Date.parse(w.seit))) : "") : ref != null ? `${T.vergleich.kennzahl[vg]} ${text(ref)}` : T.vergleich.kennzahlKein[vg];
+        const r = rest.find((x) => x.id === id)!, w = values[id], e = r.unit ? " " + r.unit : "";
+        const n = s.last[id]?.value ?? w?.value ?? null, state = r.type === "state";
+        const text = (x: number | null | undefined) => (x == null ? "–" : state ? (x >= 0.5 ? T.a.on : T.a.off) : number(x, 1) + e);
+        // Comparison value of the chosen comparison (older servers without "reference": yesterday)
+        const ref = w ? (w.comparison === vg ? w.reference ?? null : vg === "previous_day" ? w.yesterday : null) : null;
+        const diff = !state && n != null && ref != null ? n - ref : null;
+        const diffText = diff == null ? null : `${diff >= 0 ? "+" : "−"}${number(Math.abs(diff), 1)}${e}`;
+        const meta = state ? (w?.since ? T.dash.since(time(Date.parse(w.since))) : "") : ref != null ? `${T.comparison.metric[vg]} ${text(ref)}` : T.comparison.metricNone[vg];
         return (
-          <div key={id} className="kennzahl" data-reihe={id} data-vergleich={vg} data-auffaellig={w?.auffaellig ? "ja" : "nein"} data-zustand={zustand ? "ja" : "nein"} draggable
-            onDragStart={(ev) => { ev.dataTransfer.setData("application/x-kennzahl", id); ev.dataTransfer.effectAllowed = "move"; }}
-            onDragOver={(ev) => { if (ev.dataTransfer.types.includes("application/x-kennzahl")) ev.preventDefault(); }}
-            onDrop={(ev) => { const von = ev.dataTransfer.getData("application/x-kennzahl"); if (von && von !== id) { ev.preventDefault(); verschiebe(von, id); } }}
-            title={w?.auffaellig ? T.dash.auffaellig(w.grund) : undefined}>
-            <span className="kennzahl-icon" aria-hidden="true"><Activity size={18} /></span>
-            <span className="kennzahl-label" title={topicPfad(r)}>{anzeigeName(r)}</span>
-            <span className="kennzahl-wert zahl"><Wert t={text(n)} /></span>
-            <span className="kennzahl-meta">{diffText && <span className="kennzahl-diff" data-auffaellig={w?.auffaellig ? "ja" : "nein"}>{diffText}</span>}<span>{meta}</span></span>
+          <div key={id} className="metric" data-series={id} data-comparison={vg} data-anomalous={w?.anomalous ? "yes" : "no"} data-state={state ? "yes" : "no"} draggable
+            onDragStart={(ev) => { ev.dataTransfer.setData("application/x-metric", id); ev.dataTransfer.effectAllowed = "move"; }}
+            onDragOver={(ev) => { if (ev.dataTransfer.types.includes("application/x-metric")) ev.preventDefault(); }}
+            onDrop={(ev) => { const start = ev.dataTransfer.getData("application/x-metric"); if (start && start !== id) { ev.preventDefault(); shift(start, id); } }}
+            title={w?.anomalous ? T.dash.anomalous(w.base) : undefined}>
+            <span className="metric-icon" aria-hidden="true"><Activity size={18} /></span>
+            <span className="metric-label" title={topicPath(r)}>{displayName(r)}</span>
+            <span className="metric-value number"><Value t={text(n)} /></span>
+            <span className="metric-meta">{diffText && <span className="metric-diff" data-anomalous={w?.anomalous ? "yes" : "no"}>{diffText}</span>}<span>{meta}</span></span>
           </div>
         );
       })}
@@ -95,43 +95,43 @@ function Kennzahlen({ dashboard, rest }: { dashboard: Dashboard; rest: Reihe[] }
   );
 }
 
-/** Kennzahl: Zahl und Einheit getrennt (Einheit klein daneben in der Wirkung Messgerät); sonst sieht der Wert gleich aus. */
-const Wert = ({ t }: { t: string }) => { const [z, e] = teileWert(t); return <>{z}{e && <span className="kennzahl-einheit">{e}</span>}</>; };
+/** Metric: number and unit separated (unit small beside it in the finish measuring instrument); otherwise the value looks the same. */
+const Value = ({ t }: { t: string }) => { const [z, e] = splitValue(t); return <>{z}{e && <span className="metric-unit">{e}</span>}</>; };
 
-/** Preis eingerichtet: Zähler mit festem Preis oder Preisreihe (nur dann gibt es Kosten). */
-export const hatPreis = (r: Reihe | undefined) => !!r && r.art === "zaehler" && ((r.preisArt === "fest" && r.preisFest != null) || (r.preisArt === "reihe" && r.preisReihe != null));
-/** Gesamter Zeitraum der Wahl (Kalenderperiode ganz, frei bis Ende des Bis-Tags), für das automatische Raster der Balken. */
-const periodeSpanne = (f: Fenster, w: Wahl) => (f.kalender ? verschiebe(f.von, f.kalender, 1) : w.zeitraum === "frei" && Number.isFinite(ausDatum(w.bis)) ? verschiebe(ausDatum(w.bis), "tag", 1) : f.achsenBis) - f.von;
+/** Price set up: counter with fixed price or price series (only then are there costs). */
+export const hasPrice = (r: Series | undefined) => !!r && r.kind === "counter" && ((r.priceKind === "fixed" && r.priceFixed != null) || (r.priceKind === "series" && r.priceSeries != null));
+/** Whole range of the choice (calendar period in full, free until the end of the to-day), for the automatic grid of the bars. */
+const periodSpan = (f: TimeWindow, w: Choice) => (f.calendar ? shift(f.start, f.calendar, 1) : w.range === "free" && Number.isFinite(fromDate(w.end)) ? shift(fromDate(w.end), "day", 1) : f.axisEnd) - f.start;
 
-/** Kosten als Kennzahlen: heute, diese Woche, dieser Monat, dieses Jahr (netto = Kosten minus Ertrag), je gegen denselben Abschnitt im
- *  gewählten Vergleich bis zur gleichen Uhrzeit. Nur, wenn mindestens ein Zähler einen Preis hat. */
-function KostenKennzahlen() {
+/** Costs as metrics: today, this week, this month, this year (net = cost minus revenue), each against the same section of the
+ *  chosen comparison up to the same time of day. Only if at least one counter has a price. */
+function CostMetrics() {
   const { s } = useStore();
-  const { stil } = useDarstellung();
-  const vg = s.vergleich, preise = s.reihen.filter(hatPreis).map((r) => `${r.id}:${r.preisArt}:${r.preisFest}:${r.preisReihe}:${r.richtung}:${r.preisEinheit}`).join(",");
-  const [d, setD] = useState<KostenPeriode[] | null>(null);
+  const { style } = useAppearance();
+  const vg = s.comparison, prices = s.seriesList.filter(hasPrice).map((r) => `${r.id}:${r.priceKind}:${r.priceFixed}:${r.priceSeries}:${r.direction}:${r.priceUnit}`).join(",");
+  const [d, setD] = useState<CostPeriod[] | null>(null);
   useEffect(() => {
-    if (!preise) { setD(null); return; }
+    if (!prices) { setD(null); return; }
     let aus = false;
-    const lade = () => ladeKostenKennzahlen(vg).then((x) => { if (!aus) setD(x.reihen.length ? x.perioden : null); }).catch(() => { /* alte Werte bleiben */ });
-    void lade(); const t = window.setInterval(() => void lade(), 60_000);
+    const load = () => loadCostMetrics(vg).then((x) => { if (!aus) setD(x.seriesList.length ? x.periods : null); }).catch(() => { /* old values stay */ });
+    void load(); const t = window.setInterval(() => void load(), 60_000);
     return () => { aus = true; window.clearInterval(t); };
-  }, [vg, preise]);
+  }, [vg, prices]);
   if (!d) return null;
   return (
-    <section className={"kennzahlen kosten-kennzahlen" + (stil === "glas" ? " panel" : "")} aria-label={T.kosten.titel}>
+    <section className={"metrics cost-metrics" + (style === "glass" ? " panel" : "")} aria-label={T.cost.title}>
       {d.map((p) => {
-        const mitErtrag = p.ertrag > 0 || p.vergleich.ertrag > 0, diff = p.differenz_netto;
-        const rueck = T.kosten.rueck[p.vergleich.rueck] ?? p.vergleich.rueck;
+        const withEarnings = p.earnings > 0 || p.comparison.earnings > 0, diff = p.difference_net;
+        const back = T.cost.back[p.comparison.back] ?? p.comparison.back;
         return (
-          <div key={p.periode} className="kennzahl kosten-kennzahl" data-periode={p.periode} data-netto={p.netto} data-vergleich-netto={p.vergleich.netto} data-rueck={p.vergleich.rueck}
-            title={T.dash.kostenTitel(T.kosten.perioden[p.periode], euro(p.kosten), mitErtrag ? euro(p.ertrag) : "", `${rueck} ${T.kosten.bisJetzt}`, euro(p.vergleich.netto))}>
-            <span className="kennzahl-icon" aria-hidden="true"><Euro size={18} /></span>
-            <span className="kennzahl-label">{T.kosten.label[p.periode]}{mitErtrag ? ` (${T.kosten.netto})` : ""}</span>
-            <span className="kennzahl-wert zahl"><Wert t={euro(p.netto)} /></span>
-            <span className="kennzahl-meta">
-              <span className="kennzahl-diff" data-auffaellig="nein">{diff >= 0 ? "+" : "−"}{euro(Math.abs(diff))}</span>
-              <span>{rueck} {euro(p.vergleich.netto)}{mitErtrag ? T.dash.mitErtrag(euro(p.ertrag)) : ""}</span>
+          <div key={p.period} className="metric cost-metric" data-period={p.period} data-net={p.net} data-comparison-net={p.comparison.net} data-back={p.comparison.back}
+            title={T.dash.costTitle(T.cost.periods[p.period], euro(p.cost), withEarnings ? euro(p.earnings) : "", `${back} ${T.cost.untilNow}`, euro(p.comparison.net))}>
+            <span className="metric-icon" aria-hidden="true"><Euro size={18} /></span>
+            <span className="metric-label">{T.cost.label[p.period]}{withEarnings ? ` (${T.cost.net})` : ""}</span>
+            <span className="metric-value number"><Value t={euro(p.net)} /></span>
+            <span className="metric-meta">
+              <span className="metric-diff" data-anomalous="no">{diff >= 0 ? "+" : "−"}{euro(Math.abs(diff))}</span>
+              <span>{back} {euro(p.comparison.net)}{withEarnings ? T.dash.withEarnings(euro(p.earnings)) : ""}</span>
             </span>
           </div>
         );
@@ -140,225 +140,225 @@ function KostenKennzahlen() {
   );
 }
 
-function KachelAnsicht({ k, index, anzahl, verschiebe }: { k: Kachel; index: number; anzahl: number; verschiebe: (von: string, nach: string) => void }) {
-  const { s, jetzt, aendereKachel, set, zeichneAuf, melde, setzeAlias, setzeFarbe } = useStore();
-  const menue = useMenue();
+function TileView({ k, index, count, shift }: { k: Tile; index: number; count: number; shift: (start: string, to: string) => void }) {
+  const { s, now, changeTile, set, record, report, setAlias, setColor } = useStore();
+  const menu = useMenu();
   const [zoom, setZoom] = useState<[number, number] | null>(null);
-  const [umbenennen, setUmbenennen] = useState(false);
+  const [rename, setRename] = useState(false);
   const [aliasId, setAliasId] = useState<string | null>(null);
-  const [farbId, setFarbId] = useState<string | null>(null);
-  const [ziehtUeber, setZiehtUeber] = useState(false);
-  const bis = Math.floor(jetzt / 1000) * 1000;
-  const wahl = useWahl(), art = kachelVergleich(k.vergleich, s.vergleich);
-  const fenster = fensterFuer(wahl, bis, art);
-  const da = (id: string) => !s.geladen || s.reihen.some((r) => r.id === id);
-  // Linien laden Rohwerte oder Kennzahlen, Balken Verbrauch/Kosten/Mittel je Rasterabschnitt (Raster wählbar, sonst nach dem Zeitraum)
-  const linienIds = k.reihen.filter((x) => (x.art ?? "linie") === "linie").map((x) => x.reiheId).filter(da);
-  const balkenIds = k.reihen.filter((x) => (x.art ?? "linie") !== "linie").map((x) => x.reiheId).filter(da);
-  const rasterAuto = rasterFuer(periodeSpanne(fenster, wahl));
-  const raster: Raster = k.raster && k.raster !== "auto" ? k.raster : rasterAuto;
-  const { daten, baender, vergleich: vergleichDaten, ebene, vergleichEbene, geladen: werteGeladen, fehler } = useReihenWerte(linienIds, s.reihen.filter((r) => r.typ === "zustand").map((r) => r.id), bis, wahl, art);
-  const balken = useBalken(balkenIds, bis, wahl, art, raster);
+  const [colorId, setColorId] = useState<string | null>(null);
+  const [draggingOver, setDraggingOver] = useState(false);
+  const end = Math.floor(now / 1000) * 1000;
+  const choice = useChoice(), kind = tileComparison(k.comparison, s.comparison);
+  const timeWindow = windowFor(choice, end, kind);
+  const da = (id: string) => !s.loaded || s.seriesList.some((r) => r.id === id);
+  // Lines load raw values or metrics, bars consumption/cost/mean per grid section (grid selectable, otherwise by range)
+  const lineIds = k.seriesList.filter((x) => (x.kind ?? "line") === "line").map((x) => x.seriesId).filter(da);
+  const barIds = k.seriesList.filter((x) => (x.kind ?? "line") !== "line").map((x) => x.seriesId).filter(da);
+  const intervalAuto = intervalFor(periodSpan(timeWindow, choice));
+  const interval: Interval = k.interval && k.interval !== "auto" ? k.interval : intervalAuto;
+  const { data, bands, comparison: comparisonData, level, comparisonLevel, loaded: valuesLoaded, error } = useSeriesValues(lineIds, s.seriesList.filter((r) => r.type === "state").map((r) => r.id), end, choice, kind);
+  const bar = useBar(barIds, end, choice, kind, interval);
 
-  const entferne = () => set((z) => ({ ...z, dashboards: z.dashboards.map((d) => (d.id === z.aktivDashboard ? { ...d, kacheln: d.kacheln.filter((x) => x.id !== k.id) } : d)) }));
-  const schiebe = (delta: number) => set((z) => ({ ...z, dashboards: z.dashboards.map((d) => {
-    if (d.id !== z.aktivDashboard) return d;
-    const a = [...d.kacheln], i = a.findIndex((x) => x.id === k.id), j = i + delta;
+  const remove = () => set((z) => ({ ...z, dashboards: z.dashboards.map((d) => (d.id === z.activeDashboard ? { ...d, tiles: d.tiles.filter((x) => x.id !== k.id) } : d)) }));
+  const move = (delta: number) => set((z) => ({ ...z, dashboards: z.dashboards.map((d) => {
+    if (d.id !== z.activeDashboard) return d;
+    const a = [...d.tiles], i = a.findIndex((x) => x.id === k.id), j = i + delta;
     if (j < 0 || j >= a.length) return d;
-    [a[i], a[j]] = [a[j], a[i]]; return { ...d, kacheln: a };
+    [a[i], a[j]] = [a[j], a[i]]; return { ...d, tiles: a };
   }) }));
-  const fuegeHinzu = (reiheId: string) => {
-    if (k.reihen.some((x) => x.reiheId === reiheId)) { melde(T.dash.reiheSchonDa); return; }
-    // Zähler kommen als Balken „Verbrauch“ (empfohlen); die Darstellung lässt sich je Reihe ändern
-    const zaehler = s.reihen.find((r) => r.id === reiheId)?.art === "zaehler";
-    aendereKachel(k.id, (x) => ({ ...x, reihen: [...x.reihen, { reiheId, farbe: PALETTE[x.reihen.length % PALETTE.length], achse: "auto", glatt: false, ...(zaehler ? { art: "verbrauch" as const } : {}) }] }));
-    melde(zaehler ? T.dash.zaehlerHinzu : T.dash.reiheHinzu);
+  const add = (seriesId: string) => {
+    if (k.seriesList.some((x) => x.seriesId === seriesId)) { report(T.dash.seriesAlreadyThere); return; }
+    // Counters come as "consumption" bars (recommended); the appearance can be changed per series
+    const counter = s.seriesList.find((r) => r.id === seriesId)?.kind === "counter";
+    changeTile(k.id, (x) => ({ ...x, seriesList: [...x.seriesList, { seriesId, color: PALETTE[x.seriesList.length % PALETTE.length], axis: "auto", smooth: false, ...(counter ? { kind: "consumption" as const } : {}) }] }));
+    report(counter ? T.dash.counterAdded : T.dash.seriesAdd);
   };
 
-  /** Schalter am Diagramm: Vergleich an (zuletzt gewählte Art, sonst wie im Dashboard) oder aus (die Art bleibt gemerkt). Gespeichert im Dashboard. */
-  const schalteVergleich = () => aendereKachel(k.id, (x) => (x.vergleich === false
-    ? { ...x, vergleich: x.vergleichZuletzt ?? true }
-    : { ...x, vergleich: false, vergleichZuletzt: x.vergleich }));
-  const kachelMenue = (): MenuEintrag[] => [
-    // Vergleich: aus, wie im Dashboard gewählt, oder fest für diese Kachel; nur Vergleiche, die zum Zeitbereich passen (fenster.ts, passendeVergleiche)
-    { label: T.vergleich.ohne, haken: k.vergleich === false, onClick: () => aendereKachel(k.id, (x) => ({ ...x, vergleich: false, ...(x.vergleich !== false ? { vergleichZuletzt: x.vergleich } : {}) })) },
-    { label: T.vergleich.wieDashboard(T.vergleich.namen[passenderVergleich(wahl, s.vergleich)]), haken: k.vergleich === true, onClick: () => aendereKachel(k.id, (x) => ({ ...x, vergleich: true })) },
-    ...passendeVergleiche(wahl).map((v): MenuEintrag => ({ label: T.vergleich.fest(T.vergleich.namen[v]), haken: k.vergleich === v, onClick: () => aendereKachel(k.id, (x) => ({ ...x, vergleich: v })) })),
-    { art: "trenner" },
-    // Darstellung aller Reihen: Linie oder Balken (Zähler: Verbrauch, sonst Mittel) oder Kosten-Balken (nur Zähler mit Preis)
-    ...(["linie", "verbrauch", "kosten"] as Darstellung[]).filter((d) => d !== "kosten" || k.reihen.some((x) => hatPreis(s.reihen.find((r) => r.id === x.reiheId)))).map((d): MenuEintrag => ({
-      label: T.balken.alle[d], haken: k.reihen.length > 0 && k.reihen.every((x) => (x.art ?? "linie") === (d === "kosten" && !hatPreis(s.reihen.find((r) => r.id === x.reiheId)) ? "verbrauch" : d)),
-      onClick: () => aendereKachel(k.id, (x) => ({ ...x, reihen: x.reihen.map((r) => ({ ...r, art: d === "kosten" && !hatPreis(s.reihen.find((y) => y.id === r.reiheId)) ? "verbrauch" : d })) })),
+  /** Switch on the chart: comparison on (last chosen kind, otherwise as in the dashboard) or off (the kind stays remembered). Stored in the dashboard. */
+  const toggleComparison = () => changeTile(k.id, (x) => (x.comparison === false
+    ? { ...x, comparison: x.comparisonLast ?? true }
+    : { ...x, comparison: false, comparisonLast: x.comparison }));
+  const tileMenu = (): MenuEntry[] => [
+    // Comparison: off, as chosen in the dashboard, or fixed for this tile; only comparisons that fit the time range (window.ts, matchingComparisons)
+    { label: T.comparison.none, checkbox: k.comparison === false, onClick: () => changeTile(k.id, (x) => ({ ...x, comparison: false, ...(x.comparison !== false ? { comparisonLast: x.comparison } : {}) })) },
+    { label: T.comparison.likeDashboard(T.comparison.names[matchingComparison(choice, s.comparison)]), checkbox: k.comparison === true, onClick: () => changeTile(k.id, (x) => ({ ...x, comparison: true })) },
+    ...matchingComparisons(choice).map((v): MenuEntry => ({ label: T.comparison.fixed(T.comparison.names[v]), checkbox: k.comparison === v, onClick: () => changeTile(k.id, (x) => ({ ...x, comparison: v })) })),
+    { kind: "separator" },
+    // Appearance of all series: line or bar (counter: consumption, otherwise mean) or cost bars (only counters with a price)
+    ...(["line", "consumption", "cost"] as Appearance[]).filter((d) => d !== "cost" || k.seriesList.some((x) => hasPrice(s.seriesList.find((r) => r.id === x.seriesId)))).map((d): MenuEntry => ({
+      label: T.bar.all[d], checkbox: k.seriesList.length > 0 && k.seriesList.every((x) => (x.kind ?? "line") === (d === "cost" && !hasPrice(s.seriesList.find((r) => r.id === x.seriesId)) ? "consumption" : d)),
+      onClick: () => changeTile(k.id, (x) => ({ ...x, seriesList: x.seriesList.map((r) => ({ ...r, kind: d === "cost" && !hasPrice(s.seriesList.find((y) => y.id === r.seriesId)) ? "consumption" : d })) })),
     })),
-    { art: "trenner" },
-    { label: T.dash.glaettungAlle, haken: k.reihen.length > 0 && k.reihen.every((r) => r.glatt), onClick: () => aendereKachel(k.id, (x) => { const an = !x.reihen.every((r) => r.glatt); return { ...x, reihen: x.reihen.map((r) => ({ ...r, glatt: an })) }; }) },
-    { label: k.breit ? T.dash.schmal : T.dash.breit, onClick: () => aendereKachel(k.id, (x) => ({ ...x, breit: !x.breit })) },
-    { art: "trenner" },
-    { label: T.dash.csv, onClick: () => csvExport(k, s.reihen, fenster.von, fenster.bis, ebene) },
-    { label: T.a.umbenennen, onClick: () => setUmbenennen(true) },
-    { label: T.dash.nachVorn, onClick: () => schiebe(-1) },
-    { label: T.dash.nachHinten, onClick: () => schiebe(1) },
-    { art: "trenner" },
-    { label: T.dash.diagrammEntfernen, gefahr: true, onClick: entferne },
+    { kind: "separator" },
+    { label: T.dash.smoothingAll, checkbox: k.seriesList.length > 0 && k.seriesList.every((r) => r.smooth), onClick: () => changeTile(k.id, (x) => { const an = !x.seriesList.every((r) => r.smooth); return { ...x, seriesList: x.seriesList.map((r) => ({ ...r, smooth: an })) }; }) },
+    { label: k.wide ? T.dash.narrow : T.dash.wide, onClick: () => changeTile(k.id, (x) => ({ ...x, wide: !x.wide })) },
+    { kind: "separator" },
+    { label: T.dash.csv, onClick: () => csvExport(k, s.seriesList, timeWindow.start, timeWindow.end, level) },
+    { label: T.a.rename, onClick: () => setRename(true) },
+    { label: T.dash.toFront, onClick: () => move(-1) },
+    { label: T.dash.toBack, onClick: () => move(1) },
+    { kind: "separator" },
+    { label: T.dash.removeChart, danger: true, onClick: remove },
   ];
-  /** Legendenmenü: Reihe als Kennzahl oben im Dashboard anzeigen oder nicht mehr anzeigen (gespeichert im Dashboard). */
-  const kennzahlEintrag = (reiheId: string): MenuEintrag => {
-    const dash = s.dashboards.find((x) => x.id === s.aktivDashboard);
-    const ist = !!dash && wirksameKennzahlen(dash, s.reihen).includes(reiheId);
-    return { label: ist ? T.dash.keineKennzahl : T.dash.alsKennzahl, onClick: () => set((z) => ({ ...z, dashboards: z.dashboards.map((d) => {
-      if (d.id !== z.aktivDashboard) return d;
-      const bisher = wirksameKennzahlen(d, z.reihen);
-      return { ...d, kennzahlen: ist ? bisher.filter((x) => x !== reiheId) : [...bisher, reiheId].slice(0, 8) };
+  /** Legend menu: show the series as a metric at the top of the dashboard or stop showing it (stored in the dashboard). */
+  const metricEntry = (seriesId: string): MenuEntry => {
+    const dash = s.dashboards.find((x) => x.id === s.activeDashboard);
+    const isSet = !!dash && effectiveMetrics(dash, s.seriesList).includes(seriesId);
+    return { label: isSet ? T.dash.noMetric : T.dash.asMetric, onClick: () => set((z) => ({ ...z, dashboards: z.dashboards.map((d) => {
+      if (d.id !== z.activeDashboard) return d;
+      const previous = effectiveMetrics(d, z.seriesList);
+      return { ...d, metrics: isSet ? previous.filter((x) => x !== seriesId) : [...previous, seriesId].slice(0, 8) };
     }) })) };
   };
-  const chipMenue = (reiheId: string): MenuEintrag[] => {
-    const kr = k.reihen.find((x) => x.reiheId === reiheId)!, r = s.reihen.find((x) => x.id === reiheId), darst = kr.art ?? "linie";
-    const setze = (d: Darstellung) => aendereKachel(k.id, (x) => ({ ...x, reihen: x.reihen.map((y) => (y.reiheId === reiheId ? { ...y, art: d } : y)) }));
+  const chipMenu = (seriesId: string): MenuEntry[] => {
+    const kr = k.seriesList.find((x) => x.seriesId === seriesId)!, r = s.seriesList.find((x) => x.id === seriesId), appearance = kr.kind ?? "line";
+    const set = (d: Appearance) => changeTile(k.id, (x) => ({ ...x, seriesList: x.seriesList.map((y) => (y.seriesId === seriesId ? { ...y, kind: d } : y)) }));
     return [
-      { label: T.balken.darstellung.linie, haken: darst === "linie", onClick: () => setze("linie") },
-      { label: (r?.art === "zaehler" ? T.balken.darstellung.verbrauch : T.dash.balkenMittel) + (r?.art === "zaehler" ? T.balken.empfohlen : ""), haken: darst === "verbrauch", onClick: () => setze("verbrauch") },
-      ...(hatPreis(r) ? [{ label: (r?.richtung === "erzeugung" ? T.dash.balkenErtrag : T.balken.darstellung.kosten), haken: darst === "kosten", onClick: () => setze("kosten") }] : []),
-      { art: "trenner" },
-      { label: T.aliasAendern, onClick: () => setAliasId(reiheId) },
-      { label: T.farbeAendern, onClick: () => setFarbId(reiheId) },
-      { art: "trenner" },
-      { label: T.dash.achseLinks, haken: kr.achse === "links", onClick: () => aendereKachel(k.id, (x) => ({ ...x, reihen: x.reihen.map((r) => (r.reiheId === reiheId ? { ...r, achse: "links" } : r)) })) },
-      { label: T.dash.achseRechts, haken: kr.achse === "rechts", onClick: () => aendereKachel(k.id, (x) => ({ ...x, reihen: x.reihen.map((r) => (r.reiheId === reiheId ? { ...r, achse: "rechts" } : r)) })) },
-      { label: T.dash.achseAuto, haken: kr.achse === "auto", onClick: () => aendereKachel(k.id, (x) => ({ ...x, reihen: x.reihen.map((r) => (r.reiheId === reiheId ? { ...r, achse: "auto" } : r)) })) },
-      { label: T.dash.glaettung, haken: kr.glatt, onClick: () => aendereKachel(k.id, (x) => ({ ...x, reihen: x.reihen.map((r) => (r.reiheId === reiheId ? { ...r, glatt: !r.glatt } : r)) })) },
-      { art: "trenner" },
-      kennzahlEintrag(reiheId),
-      { art: "trenner" },
-      { label: T.dash.ausDiagramm, gefahr: true, onClick: () => aendereKachel(k.id, (x) => ({ ...x, reihen: x.reihen.filter((r) => r.reiheId !== reiheId) })) },
+      { label: T.bar.appearance.line, checkbox: appearance === "line", onClick: () => set("line") },
+      { label: (r?.kind === "counter" ? T.bar.appearance.consumption : T.dash.barMean) + (r?.kind === "counter" ? T.bar.recommended : ""), checkbox: appearance === "consumption", onClick: () => set("consumption") },
+      ...(hasPrice(r) ? [{ label: (r?.direction === "generation" ? T.dash.barEarnings : T.bar.appearance.cost), checkbox: appearance === "cost", onClick: () => set("cost") }] : []),
+      { kind: "separator" },
+      { label: T.aliasChange, onClick: () => setAliasId(seriesId) },
+      { label: T.changeColor, onClick: () => setColorId(seriesId) },
+      { kind: "separator" },
+      { label: T.dash.axisLeft, checkbox: kr.axis === "left", onClick: () => changeTile(k.id, (x) => ({ ...x, seriesList: x.seriesList.map((r) => (r.seriesId === seriesId ? { ...r, axis: "left" } : r)) })) },
+      { label: T.dash.axisRight, checkbox: kr.axis === "right", onClick: () => changeTile(k.id, (x) => ({ ...x, seriesList: x.seriesList.map((r) => (r.seriesId === seriesId ? { ...r, axis: "right" } : r)) })) },
+      { label: T.dash.axisAuto, checkbox: kr.axis === "auto", onClick: () => changeTile(k.id, (x) => ({ ...x, seriesList: x.seriesList.map((r) => (r.seriesId === seriesId ? { ...r, axis: "auto" } : r)) })) },
+      { label: T.dash.smoothing, checkbox: kr.smooth, onClick: () => changeTile(k.id, (x) => ({ ...x, seriesList: x.seriesList.map((r) => (r.seriesId === seriesId ? { ...r, smooth: !r.smooth } : r)) })) },
+      { kind: "separator" },
+      metricEntry(seriesId),
+      { kind: "separator" },
+      { label: T.dash.fromChart, danger: true, onClick: () => changeTile(k.id, (x) => ({ ...x, seriesList: x.seriesList.filter((r) => r.seriesId !== seriesId) })) },
     ];
   };
 
-  /** Aus dem Baum gezogen: vorhandene Reihe einfügen, sonst die Aufzeichnung starten und die neue Reihe einfügen. */
-  const beiDrop = async (e: DragEvent) => {
-    e.preventDefault(); setZiehtUeber(false);
-    const kid = e.dataTransfer.getData("application/x-kachel");
-    if (kid) { if (kid !== k.id) verschiebe(kid, k.id); return; }
-    const raw = e.dataTransfer.getData("application/x-reihe");
+  /** Dragged from the tree: insert an existing series, otherwise start recording and insert the new series. */
+  const onDrop = async (e: DragEvent) => {
+    e.preventDefault(); setDraggingOver(false);
+    const kid = e.dataTransfer.getData("application/x-tile");
+    if (kid) { if (kid !== k.id) shift(kid, k.id); return; }
+    const raw = e.dataTransfer.getData("application/x-series");
     if (!raw) return;
-    const { topic, feld, broker } = JSON.parse(raw) as { topic: string; feld?: string; broker: string };
-    let r = s.reihen.find((x) => x.broker === broker && x.topic === topic && x.feld === feld && !x.beendet);
-    if (!r) { r = (await zeichneAuf(topic, feld, broker)) ?? undefined; if (!r) return; }
-    fuegeHinzu(r.id);
+    const { topic, field, broker } = JSON.parse(raw) as { topic: string; field?: string; broker: string };
+    let r = s.seriesList.find((x) => x.broker === broker && x.topic === topic && x.field === field && !x.ended);
+    if (!r) { r = (await record(topic, field, broker)) ?? undefined; if (!r) return; }
+    add(r.id);
   };
-  const verfuegbar = s.reihen.filter((r) => !k.reihen.some((x) => x.reiheId === r.id));
+  const available = s.seriesList.filter((r) => !k.seriesList.some((x) => x.seriesId === r.id));
 
   return (
-    <article className="kachel panel" data-kachel-id={k.id} data-breit={k.breit ? "ja" : "nein"} data-ueber={ziehtUeber ? "ja" : "nein"} aria-label={k.titel}
-      onDragOver={(e) => { e.preventDefault(); setZiehtUeber(true); }} onDragLeave={() => setZiehtUeber(false)} onDrop={beiDrop}
-      onContextMenu={(e) => { if ((e.target as HTMLElement).closest(".chip")) return; menue.zeige(e, T.dash.diagramm(k.titel), kachelMenue()); }}>
-      <header className="kachel-kopf">
-        <button type="button" className="knopf knopf-icon griff" draggable aria-label={T.dash.verschieben(k.titel)} title={T.dash.ziehen}
-          onDragStart={(e) => { e.dataTransfer.setData("application/x-kachel", k.id); e.dataTransfer.effectAllowed = "move"; }}><GripVertical size={16} aria-hidden="true" /></button>
-        <h3 className="kachel-titel" title={k.titel}>{k.titel}</h3>
-        {art && <span className="marke marke-info" data-vergleich-art={fenster.vergleich}
-          title={fenster.angehoben ? T.vergleich.angehoben(T.vergleich.namen[art], T.vergleich.namen[fenster.vergleich]) : undefined}>{T.vergleich.marke(T.vergleich.namen[fenster.vergleich])}</span>}
-        {agentName(k.angelegtVon) && <span className="marke marke-info" data-agent={agentName(k.angelegtVon)!} title={k.zweck ? T.a.zweck(k.zweck) : undefined}>{T.a.vonAgent}</span>}
-        {k.reihen.length > 0 && (
-          <label className="schalter-zeile kachel-vergleich" title={T.vergleich.schalterLang(k.titel)}>
-            <button type="button" role="switch" aria-checked={art !== null} aria-label={T.vergleich.schalterLang(k.titel)} className="schalter" data-vergleich-schalter={k.id} onClick={schalteVergleich}><span className="schalter-knopf" /></button>
-            <span className="kachel-vergleich-text">{T.vergleich.schalter}</span>
+    <article className="tile panel" data-tile-id={k.id} data-wide={k.wide ? "yes" : "no"} data-over={draggingOver ? "yes" : "no"} aria-label={k.title}
+      onDragOver={(e) => { e.preventDefault(); setDraggingOver(true); }} onDragLeave={() => setDraggingOver(false)} onDrop={onDrop}
+      onContextMenu={(e) => { if ((e.target as HTMLElement).closest(".chip")) return; menu.show(e, T.dash.chart(k.title), tileMenu()); }}>
+      <header className="tile-header">
+        <button type="button" className="button button-icon griff" draggable aria-label={T.dash.shift(k.title)} title={T.dash.drag}
+          onDragStart={(e) => { e.dataTransfer.setData("application/x-tile", k.id); e.dataTransfer.effectAllowed = "move"; }}><GripVertical size={16} aria-hidden="true" /></button>
+        <h3 className="tile-title" title={k.title}>{k.title}</h3>
+        {kind && <span className="badge badge-info" data-comparison-kind={timeWindow.comparison}
+          title={timeWindow.raised ? T.comparison.raised(T.comparison.names[kind], T.comparison.names[timeWindow.comparison]) : undefined}>{T.comparison.badge(T.comparison.names[timeWindow.comparison])}</span>}
+        {agentName(k.createdBy) && <span className="badge badge-info" data-agent={agentName(k.createdBy)!} title={k.purpose ? T.a.purpose(k.purpose) : undefined}>{T.a.fromAgent}</span>}
+        {k.seriesList.length > 0 && (
+          <label className="toggle-row tile-comparison" title={T.comparison.toggleLong(k.title)}>
+            <button type="button" role="switch" aria-checked={kind !== null} aria-label={T.comparison.toggleLong(k.title)} className="toggle" data-comparison-toggle={k.id} onClick={toggleComparison}><span className="toggle-button" /></button>
+            <span className="tile-comparison-text">{T.comparison.toggle}</span>
           </label>
         )}
-        <button type="button" className="knopf knopf-icon" aria-label={T.dash.menueDiagramm(k.titel)} onClick={(e) => menue.zeigeBei(e.currentTarget, T.dash.diagramm(k.titel), kachelMenue())}><MoreHorizontal size={16} aria-hidden="true" /></button>
+        <button type="button" className="button button-icon" aria-label={T.dash.menuChart(k.title)} onClick={(e) => menu.showAt(e.currentTarget, T.dash.chart(k.title), tileMenu())}><MoreHorizontal size={16} aria-hidden="true" /></button>
       </header>
-      {agentName(k.angelegtVon) && k.zweck && <p className="klein agent-zweck">{T.a.agentZweck(agentName(k.angelegtVon)!, k.zweck)}</p>}
-      {k.reihen.length === 0
-        ? <Leer titel={T.dash.keineReihe} text={T.dash.keineReiheText} />
-        : <Diagramm kachel={k} reihen={s.reihen} jetzt={jetzt} fenster={fenster} daten={daten} vergleichDaten={vergleichDaten} baender={baender} ebene={ebene} zoom={zoom} onZoom={setZoom}
-            balken={balken.daten} balkenVergleich={balken.vergleich} raster={raster} vergleichEbene={vergleichEbene}
-            vergleichGeladen={(linienIds.length === 0 || werteGeladen) && (balkenIds.length === 0 || balken.geladen)} />}
-      {(fehler || balken.fehler) && <p className="fehlertext" role="alert">{fehler || balken.fehler}</p>}
-      <footer className="kachel-fuss">
-        <ul className="chips" aria-label={T.dash.reihenIm}>
-          {k.reihen.map((kr) => {
-            const r = s.reihen.find((x) => x.id === kr.reiheId); if (!r) return null;
+      {agentName(k.createdBy) && k.purpose && <p className="small agent-purpose">{T.a.agentPurpose(agentName(k.createdBy)!, k.purpose)}</p>}
+      {k.seriesList.length === 0
+        ? <Empty title={T.dash.noSeries} text={T.dash.noSeriesText} />
+        : <Chart tile={k} seriesList={s.seriesList} now={now} timeWindow={timeWindow} data={data} comparisonData={comparisonData} bands={bands} level={level} zoom={zoom} onZoom={setZoom}
+            bar={bar.data} barComparison={bar.comparison} interval={interval} comparisonLevel={comparisonLevel}
+            comparisonLoaded={(lineIds.length === 0 || valuesLoaded) && (barIds.length === 0 || bar.loaded)} />}
+      {(error || bar.error) && <p className="error-text" role="alert">{error || bar.error}</p>}
+      <footer className="tile-footer">
+        <ul className="chips" aria-label={T.dash.seriesIn}>
+          {k.seriesList.map((kr) => {
+            const r = s.seriesList.find((x) => x.id === kr.seriesId); if (!r) return null;
             return (
-              <li key={kr.reiheId}>
-                <button type="button" className="chip" data-reihe={r.id} title={topicPfad(r)} onClick={(e) => menue.zeigeBei(e.currentTarget, T.dash.reihe(r.name), chipMenue(kr.reiheId))}
-                  onContextMenu={(e) => menue.zeige(e, T.dash.reihe(r.name), chipMenue(kr.reiheId))}>
-                  <span className="chip-farbe" style={{ background: linienFarbe(kr.farbe, r.farbe) }} data-farbe={linienFarbe(kr.farbe, r.farbe)} aria-hidden="true" />
-                  <span>{anzeigeName(r)}{einheitIn(kr, r) ? ` (${einheitIn(kr, r)})` : ""}{(kr.art ?? "linie") !== "linie" && <span className="chip-art" data-art={kr.art}> · {kr.art === "kosten" ? (r.richtung === "erzeugung" ? T.balken.ertrag : T.balken.kosten) : r.art === "zaehler" ? T.balken.verbrauch : T.balken.mittel}</span>}</span>
+              <li key={kr.seriesId}>
+                <button type="button" className="chip" data-series={r.id} title={topicPath(r)} onClick={(e) => menu.showAt(e.currentTarget, T.dash.series(r.name), chipMenu(kr.seriesId))}
+                  onContextMenu={(e) => menu.show(e, T.dash.series(r.name), chipMenu(kr.seriesId))}>
+                  <span className="chip-color" style={{ background: lineColor(kr.color, r.color) }} data-color={lineColor(kr.color, r.color)} aria-hidden="true" />
+                  <span>{displayName(r)}{unitIn(kr, r) ? ` (${unitIn(kr, r)})` : ""}{(kr.kind ?? "line") !== "line" && <span className="chip-kind" data-kind={kr.kind}> · {kr.kind === "cost" ? (r.direction === "generation" ? T.bar.earnings : T.bar.cost) : r.kind === "counter" ? T.bar.consumption : T.bar.mean}</span>}</span>
                 </button>
               </li>
             );
           })}
         </ul>
-        <div className="kachel-werkzeug">
-          {linienIds.length > 0 && ebene !== "roh" && <span className="klein kachel-ebene" data-ebene={ebene} title={T.zeitraum.band}>{T.zeitraum.aufloesung[ebene]}</span>}
-          {balkenIds.length > 0 && (
-            <select className="auswahl auswahl-raster" aria-label={`${T.balken.raster} ${k.titel}`} title={T.balken.raster} value={k.raster ?? "auto"} onChange={(e) => aendereKachel(k.id, (x) => ({ ...x, raster: e.target.value as Raster | "auto" }))}>
-              <option value="auto">{T.balken.rasterAuto(T.balken.je[rasterAuto])}</option>
-              {RASTER.map((r) => <option key={r} value={r}>{T.balken.je[r]}</option>)}
+        <div className="tile-tool">
+          {lineIds.length > 0 && level !== "raw" && <span className="small tile-level" data-level={level} title={T.range.band}>{T.range.resolution[level]}</span>}
+          {barIds.length > 0 && (
+            <select className="selection selection-interval" aria-label={`${T.bar.interval} ${k.title}`} title={T.bar.interval} value={k.interval ?? "auto"} onChange={(e) => changeTile(k.id, (x) => ({ ...x, interval: e.target.value as Interval | "auto" }))}>
+              <option value="auto">{T.bar.intervalAuto(T.bar.je[intervalAuto])}</option>
+              {INTERVAL.map((r) => <option key={r} value={r}>{T.bar.je[r]}</option>)}
             </select>
           )}
-          {zoom && <button type="button" className="knopf" onClick={() => setZoom(null)}><RotateCcw size={14} aria-hidden="true" /> {T.dash.zoom(zoom[1] - zoom[0] > 86400e3 ? T.a.vonBis(datumZeit(zoom[0]), datumZeit(zoom[1])) : T.a.vonBis(zeit(zoom[0]), zeit(zoom[1])))}</button>}
-          {verfuegbar.length > 0 && (
-            <select className="auswahl" aria-label={T.dash.reiheZu(k.titel)} value="" onChange={(e) => { if (e.target.value) fuegeHinzu(e.target.value); }}>
-              <option value="">{T.dash.reiheHinzufuegen}</option>
-              {verfuegbar.map((r) => <option key={r.id} value={r.id}>{anzeigeName(r)}</option>)}
+          {zoom && <button type="button" className="button" onClick={() => setZoom(null)}><RotateCcw size={14} aria-hidden="true" /> {T.dash.zoom(zoom[1] - zoom[0] > 86400e3 ? T.a.startEnd(dateTime(zoom[0]), dateTime(zoom[1])) : T.a.startEnd(time(zoom[0]), time(zoom[1])))}</button>}
+          {available.length > 0 && (
+            <select className="selection" aria-label={T.dash.seriesTo(k.title)} value="" onChange={(e) => { if (e.target.value) add(e.target.value); }}>
+              <option value="">{T.dash.addSeries}</option>
+              {available.map((r) => <option key={r.id} value={r.id}>{displayName(r)}</option>)}
             </select>
           )}
         </div>
       </footer>
-      {farbId && (() => { const r = s.reihen.find((x) => x.id === farbId); return r ? <FarbDialog aktuell={r.farbe} name={anzeigeName(r)} ok={(f) => void setzeFarbe(r.id, f)} zu={() => setFarbId(null)} /> : null; })()}
-      {aliasId && (() => { const r = s.reihen.find((x) => x.id === aliasId); return r ? <AliasDialog start={ohneAlias(r) ? "" : r.name} topic={topicPfad(r)} ok={(a) => void setzeAlias(r.id, a)} zu={() => setAliasId(null)} /> : null; })()}
-      {umbenennen && <NameDialog titel={T.dash.umbenennenTitel} start={k.titel} ok={(n) => aendereKachel(k.id, (x) => ({ ...x, titel: n }))} zu={() => setUmbenennen(false)} />}
-      <span className="sr-only" aria-live="polite">{T.dash.position(index + 1, anzahl)}</span>
+      {colorId && (() => { const r = s.seriesList.find((x) => x.id === colorId); return r ? <ColorDialog current={r.color} name={displayName(r)} ok={(f) => void setColor(r.id, f)} close={() => setColorId(null)} /> : null; })()}
+      {aliasId && (() => { const r = s.seriesList.find((x) => x.id === aliasId); return r ? <AliasDialog start={withoutAlias(r) ? "" : r.name} topic={topicPath(r)} ok={(a) => void setAlias(r.id, a)} close={() => setAliasId(null)} /> : null; })()}
+      {rename && <NameDialog title={T.dash.renameTitle} start={k.title} ok={(n) => changeTile(k.id, (x) => ({ ...x, title: n }))} close={() => setRename(false)} />}
+      <span className="sr-only" aria-live="polite">{T.dash.position(index + 1, count)}</span>
     </article>
   );
 }
 
-/** Gewählter Zeitraum aus dem Store (Kalenderzeitraum mit Datum der gezeigten Periode, frei mit von und bis). */
-export function useWahl(): Wahl {
+/** Selected range from the store (calendar range with date of the shown period, free with from and to). */
+export function useChoice(): Choice {
   const { s } = useStore();
-  return s.zeitraum === "frei" ? { zeitraum: "frei", von: s.zvon, bis: s.zbis } : KALENDER[s.zeitraum] ? { zeitraum: s.zeitraum, von: s.zvon } : { zeitraum: s.zeitraum };
+  return s.range === "free" ? { range: "free", start: s.rangeStart, end: s.rangeEnd } : CALENDAR[s.range] ? { range: s.range, start: s.rangeStart } : { range: s.range };
 }
-/** Bezeichnung der gezeigten Periode („Dezember 2026“, „KW 49 2026“, „01.11.2026 bis 30.11.2026“). */
-function periodenText(f: Fenster, zeitraum: string): string {
-  const k = f.kalender, ende = k ? verschiebe(f.von, k, 1) - 1 : f.bis - 1;
-  if (k === "jahr") return jahr(f.von);
-  if (k === "monat") return monatJahr(f.von);
-  if (k === "tag") return wochentagDatum(f.von);
-  if (k === "woche") {
-    // ISO-Kalenderwoche: Woche mit dem Donnerstag; Jahr des Donnerstags
-    const d = new Date(ausDatum(datumText(verschiebe(f.von, "tag", 3))) + 12 * 3600e3), jan4 = Date.UTC(d.getUTCFullYear(), 0, 4);
+/** Label of the shown period (e.g. December 2026, week 49 2026, 01.11.2026 to 30.11.2026). */
+function periodText(f: TimeWindow, range: string): string {
+  const k = f.calendar, endAt = k ? shift(f.start, k, 1) - 1 : f.end - 1;
+  if (k === "year") return year(f.start);
+  if (k === "month") return monthYear(f.start);
+  if (k === "day") return weekdayDate(f.start);
+  if (k === "week") {
+    // ISO calendar week: the week with the Thursday; year of the Thursday
+    const d = new Date(fromDate(dateText(shift(f.start, "day", 3))) + 12 * 3600e3), jan4 = Date.UTC(d.getUTCFullYear(), 0, 4);
     const wo1 = jan4 - ((new Date(jan4).getUTCDay() + 6) % 7) * 86400e3;
     const kw = Math.floor((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - wo1) / (7 * 86400e3)) + 1;
-    return T.dash.kw(T.zeitraum.kw(kw, d.getUTCFullYear()), datum(f.von), datum(ende));
+    return T.dash.kw(T.range.kw(kw, d.getUTCFullYear()), date(f.start), date(endAt));
   }
-  if (zeitraum === "frei") return T.a.vonBis(datum(f.von), datum(ende));
-  return T.zeitraum.gleitend[zeitraum] ?? "";
+  if (range === "free") return T.a.startEnd(date(f.start), date(endAt));
+  return T.range.rolling[range] ?? "";
 }
-/** Zeile unter der Werkzeugleiste: Periode mit Pfeilen (Kalenderzeiträume) oder Datumswähler (frei), Vergleich, Auflösung. */
-function Zeitleiste({ jetzt }: { jetzt: number }) {
+/** Row below the toolbar: period with arrows (calendar ranges) or date picker (free), comparison, resolution. */
+function Timeline({ now }: { now: number }) {
   const { s, set } = useStore();
-  const wahl = useWahl(), f = fensterFuer(wahl, jetzt), kal = f.kalender;
-  const zurueck = kal ? blaettern(wahl, jetzt, -1) : null, vor = kal ? blaettern(wahl, jetzt, 1) : null;
-  const heute = datumText(jetzt);
-  const freiOk = s.zeitraum !== "frei" || (Number.isFinite(ausDatum(s.zvon)) && Number.isFinite(ausDatum(s.zbis)) && s.zvon <= s.zbis && s.zbis <= heute);
+  const choice = useChoice(), f = windowFor(choice, now), cal = f.calendar;
+  const back = cal ? browse(choice, now, -1) : null, prev = cal ? browse(choice, now, 1) : null;
+  const today = dateText(now);
+  const freeOk = s.range !== "free" || (Number.isFinite(fromDate(s.rangeStart)) && Number.isFinite(fromDate(s.rangeEnd)) && s.rangeStart <= s.rangeEnd && s.rangeEnd <= today);
   return (
-    <div className="zeitleiste" data-zeitraum={s.zeitraum}>
-      <div className="zeitleiste-periode">
-        {kal && <button type="button" className="knopf knopf-icon" aria-label={T.zeitraum.zurueck[kal]} title={T.zeitraum.zurueck[kal]} disabled={zurueck === null} onClick={() => zurueck !== null && set((x) => ({ ...x, zvon: zurueck }))}><ChevronLeft size={16} aria-hidden="true" /></button>}
-        {s.zeitraum === "frei" ? (
-          <span className="zeitleiste-frei">
-            <label className="feld-inline"><span>{T.zeitraum.von}</span><input type="date" aria-label={T.zeitraum.von} value={s.zvon} max={s.zbis || heute} onChange={(e) => set((x) => ({ ...x, zvon: e.target.value }))} /></label>
-            <label className="feld-inline"><span>{T.zeitraum.bis}</span><input type="date" aria-label={T.zeitraum.bis} value={s.zbis} min={s.zvon || undefined} max={heute} onChange={(e) => set((x) => ({ ...x, zbis: e.target.value }))} /></label>
+    <div className="timeline" data-range={s.range}>
+      <div className="timeline-period">
+        {cal && <button type="button" className="button button-icon" aria-label={T.range.back[cal]} title={T.range.back[cal]} disabled={back === null} onClick={() => back !== null && set((x) => ({ ...x, rangeStart: back }))}><ChevronLeft size={16} aria-hidden="true" /></button>}
+        {s.range === "free" ? (
+          <span className="timeline-free">
+            <label className="field-inline"><span>{T.range.start}</span><input type="date" aria-label={T.range.start} value={s.rangeStart} max={s.rangeEnd || today} onChange={(e) => set((x) => ({ ...x, rangeStart: e.target.value }))} /></label>
+            <label className="field-inline"><span>{T.range.end}</span><input type="date" aria-label={T.range.end} value={s.rangeEnd} min={s.rangeStart || undefined} max={today} onChange={(e) => set((x) => ({ ...x, rangeEnd: e.target.value }))} /></label>
           </span>
-        ) : <span className="zeitleiste-text" data-periode={datumText(f.von)} aria-live="polite">{periodenText(f, s.zeitraum)}</span>}
-        {kal && <button type="button" className="knopf knopf-icon" aria-label={T.zeitraum.vor[kal]} title={T.zeitraum.vor[kal]} disabled={vor === null} onClick={() => vor !== null && set((x) => ({ ...x, zvon: vor }))}><ChevronRight size={16} aria-hidden="true" /></button>}
-        {kal && f.laufend === false && <button type="button" className="knopf" title={T.zeitraum.aktuellLang} onClick={() => set((x) => ({ ...x, zvon: "" }))}>{T.zeitraum.aktuell}</button>}
+        ) : <span className="timeline-text" data-period={dateText(f.start)} aria-live="polite">{periodText(f, s.range)}</span>}
+        {cal && <button type="button" className="button button-icon" aria-label={T.range.prev[cal]} title={T.range.prev[cal]} disabled={prev === null} onClick={() => prev !== null && set((x) => ({ ...x, rangeStart: prev }))}><ChevronRight size={16} aria-hidden="true" /></button>}
+        {cal && f.running === false && <button type="button" className="button" title={T.range.currentLong} onClick={() => set((x) => ({ ...x, rangeStart: "" }))}>{T.range.current}</button>}
       </div>
-      {!freiOk && <p className="fehlertext" role="alert">{T.zeitraum.freiFehler}</p>}
-      <div className="zeitleiste-rechts">
-        <label className="feld-inline"><span>{T.vergleich.gruppe}</span>
-          <select className="auswahl" aria-label={T.vergleich.gruppe} value={s.vergleich} onChange={(e) => set((x) => ({ ...x, vergleich: e.target.value as Vergleich }))}>
-            {VERGLEICHE.map((v) => <option key={v} value={v}>{T.vergleich.namen[v]}</option>)}
+      {!freeOk && <p className="error-text" role="alert">{T.range.freeError}</p>}
+      <div className="timeline-right">
+        <label className="field-inline"><span>{T.comparison.group}</span>
+          <select className="selection" aria-label={T.comparison.group} value={s.comparison} onChange={(e) => set((x) => ({ ...x, comparison: e.target.value as Comparison }))}>
+            {COMPARISONS.map((v) => <option key={v} value={v}>{T.comparison.names[v]}</option>)}
           </select>
         </label>
       </div>
@@ -367,147 +367,147 @@ function Zeitleiste({ jetzt }: { jetzt: number }) {
 }
 
 export function Dashboard() {
-  const { s, jetzt, dashboard, set, melde, neuesDashboard, loescheDashboard } = useStore();
-  const menue = useMenue();
-  const [baumOffen, setBaumOffen] = useState(false);
-  const [uebersicht, setUebersicht] = useState<Uebersicht[]>([]);
-  const takt = Math.floor(jetzt / 10_000);
-  useEffect(() => { let weg = false; ladeUebersicht().then((u) => { if (!weg) setUebersicht(u); }).catch(() => {}); return () => { weg = true; }; }, [takt, s.reihen.length]);
-  const [dlg, setDlg] = useState<null | { art: "neu" | "name"; id?: string; start: string }>(null);
-  const brokerOk = s.brokers.filter((b) => b.status === "verbunden").length;
+  const { s, now, dashboard, set, report, newDashboard, removeDashboard } = useStore();
+  const menu = useMenu();
+  const [treeOpen, setTreeOpen] = useState(false);
+  const [overview, setOverview] = useState<Overview[]>([]);
+  const cadence = Math.floor(now / 10_000);
+  useEffect(() => { let gone = false; loadOverview().then((u) => { if (!gone) setOverview(u); }).catch(() => {}); return () => { gone = true; }; }, [cadence, s.seriesList.length]);
+  const [dialog, setDialogState] = useState<null | { kind: "newValue" | "name"; id?: string; start: string }>(null);
+  const brokerOk = s.brokers.filter((b) => b.status === "connected").length;
 
-  const verschiebe = (von: string, nach: string) => set((z) => ({ ...z, dashboards: z.dashboards.map((d) => {
-    if (d.id !== z.aktivDashboard) return d;
-    const a = [...d.kacheln], i = a.findIndex((x) => x.id === von), j = a.findIndex((x) => x.id === nach);
+  const shift = (start: string, to: string) => set((z) => ({ ...z, dashboards: z.dashboards.map((d) => {
+    if (d.id !== z.activeDashboard) return d;
+    const a = [...d.tiles], i = a.findIndex((x) => x.id === start), j = a.findIndex((x) => x.id === to);
     if (i < 0 || j < 0) return d;
-    const [x] = a.splice(i, 1); a.splice(j, 0, x); return { ...d, kacheln: a };
+    const [x] = a.splice(i, 1); a.splice(j, 0, x); return { ...d, tiles: a };
   }) }));
-  const neueKachel = () => set((z) => ({ ...z, dashboards: z.dashboards.map((d) => (d.id === z.aktivDashboard ? { ...d, kacheln: [...d.kacheln, { id: "k" + Date.now(), titel: T.dash.neuesDiagramm, breit: false, vergleich: false, reihen: [] }] } : d)) }));
-  const tabMenue = (id: string): MenuEintrag[] => {
+  const newTile = () => set((z) => ({ ...z, dashboards: z.dashboards.map((d) => (d.id === z.activeDashboard ? { ...d, tiles: [...d.tiles, { id: "k" + Date.now(), title: T.dash.newChart, wide: false, comparison: false, seriesList: [] }] } : d)) }));
+  const tabMenu = (id: string): MenuEntry[] => {
     const d = s.dashboards.find((x) => x.id === id)!;
     return [
-      { label: T.a.umbenennen, onClick: () => setDlg({ art: "name", id, start: d.name }) },
-      { label: T.dash.duplizieren, onClick: () => void neuesDashboard(T.dash.kopie(d.name), d) },
-      { art: "trenner" },
-      { label: T.a.loeschen, gefahr: true, onClick: () => void loescheDashboard(id) },
+      { label: T.a.rename, onClick: () => setDialogState({ kind: "name", id, start: d.name }) },
+      { label: T.dash.duplicate, onClick: () => void newDashboard(T.dash.copy(d.name), d) },
+      { kind: "separator" },
+      { label: T.a.erase, danger: true, onClick: () => void removeDashboard(id) },
     ];
   };
-  const rest = s.reihen.filter((r) => !r.beendet);
-  const { stil } = useDarstellung();
-  /** Zeitraum wählen: Kalenderzeiträume beginnen in der laufenden Periode; „Frei“ übernimmt das bisher sichtbare Fenster als Vorschlag. */
-  const waehleZeitraum = (id: string) => set((x) => {
-    if (id !== "frei") return { ...x, zeitraum: id, zvon: "", zbis: "" };
-    if (x.zeitraum === "frei" && x.zvon && x.zbis) return x;
-    const f = fensterFuer({ zeitraum: x.zeitraum, von: x.zvon, bis: x.zbis }, jetzt);
-    return { ...x, zeitraum: "frei", zvon: datumText(f.von), zbis: datumText(f.bis - 1) };
+  const rest = s.seriesList.filter((r) => !r.ended);
+  const { style } = useAppearance();
+  /** Choose range: calendar ranges start in the current period; "Free" takes the currently visible window as a suggestion. */
+  const chooseRange = (id: string) => set((x) => {
+    if (id !== "free") return { ...x, range: id, rangeStart: "", rangeEnd: "" };
+    if (x.range === "free" && x.rangeStart && x.rangeEnd) return x;
+    const f = windowFor({ range: x.range, start: x.rangeStart, end: x.rangeEnd }, now);
+    return { ...x, range: "free", rangeStart: dateText(f.start), rangeEnd: dateText(f.end - 1) };
   });
-  const zeile = (r: Reihe) => uebersicht.find((u) => u.reiheId === r.id);
-  // Kosten im gewählten Zeitraum je Zähler mit Preis und als Summe (Tabelle unten)
-  const tabWahl: Wahl = s.zeitraum === "frei" ? { zeitraum: "frei", von: s.zvon, bis: s.zbis } : KALENDER[s.zeitraum] ? { zeitraum: s.zeitraum, von: s.zvon } : { zeitraum: s.zeitraum };
-  const tabFenster = fensterFuer(tabWahl, Math.floor(jetzt / 60_000) * 60_000);
-  const preisIds = rest.filter(hatPreis).map((r) => r.id).join(",");
-  const [kosten, setKosten] = useState<Record<string, VerbrauchReihe>>({});
+  const row = (r: Series) => overview.find((u) => u.seriesId === r.id);
+  // Costs in the chosen range per counter with a price and as a sum (table below)
+  const tabChoice: Choice = s.range === "free" ? { range: "free", start: s.rangeStart, end: s.rangeEnd } : CALENDAR[s.range] ? { range: s.range, start: s.rangeStart } : { range: s.range };
+  const tabWindow = windowFor(tabChoice, Math.floor(now / 60_000) * 60_000);
+  const priceIds = rest.filter(hasPrice).map((r) => r.id).join(",");
+  const [cost, setCost] = useState<Record<string, ConsumptionSeries>>({});
   useEffect(() => {
-    if (!preisIds) { setKosten({}); return; }
-    let weg = false;
-    ladeVerbrauch(preisIds.split(","), tabFenster.von, Math.max(tabFenster.bis, tabFenster.von + 1000), "jahr").then((d) => { if (!weg) setKosten(d); }).catch(() => {});
-    return () => { weg = true; };
-  }, [preisIds, tabFenster.von, tabFenster.bis, s.reihen]);
-  const betrag = (id: string) => { const k = kosten[id]; if (!k) return null; return k.richtung === "erzeugung" ? k.summe.ertrag ?? null : k.summe.kosten ?? null; };
-  const summeKosten = Object.values(kosten).reduce((a, k) => a + (k.richtung === "bezug" ? k.summe.kosten ?? 0 : 0), 0);
-  const summeErtrag = Object.values(kosten).reduce((a, k) => a + (k.richtung === "erzeugung" ? k.summe.ertrag ?? 0 : 0), 0);
+    if (!priceIds) { setCost({}); return; }
+    let gone = false;
+    loadConsumption(priceIds.split(","), tabWindow.start, Math.max(tabWindow.end, tabWindow.start + 1000), "year").then((d) => { if (!gone) setCost(d); }).catch(() => {});
+    return () => { gone = true; };
+  }, [priceIds, tabWindow.start, tabWindow.end, s.seriesList]);
+  const amount = (id: string) => { const k = cost[id]; if (!k) return null; return k.direction === "generation" ? k.total.earnings ?? null : k.total.cost ?? null; };
+  const totalCost = Object.values(cost).reduce((a, k) => a + (k.direction === "consumption" ? k.total.cost ?? 0 : 0), 0);
+  const totalEarnings = Object.values(cost).reduce((a, k) => a + (k.direction === "generation" ? k.total.earnings ?? 0 : 0), 0);
 
   if (!dashboard) return (
-    <><div className="seitenkopf"><h1>{T.dash.titel}</h1></div>
-      {s.ladefehler ? <Leer titel={T.dash.serverWeg} text={s.ladefehler} /> : <p className="klein" role="status">{T.dash.dashboardsLaden}</p>}</>
+    <><div className="page-header"><h1>{T.dash.title}</h1></div>
+      {s.loadError ? <Empty title={T.dash.serverGone} text={s.loadError} /> : <p className="small" role="status">{T.dash.loadDashboards}</p>}</>
   );
   return (
     <>
-      <div className="seitenkopf">
-        <h1>{T.dash.titel}</h1>
-        <div className="status-zeile" role="status">
-          <Status art={brokerOk === s.brokers.length && s.brokers.length > 0 ? "ok" : "warn"} text={s.brokers.length ? T.dash.brokerVerbunden(brokerOk, s.brokers.length) : T.dash.keinBroker} />
-          {s.geladen && !s.strom && <Status art="warn" text={T.dash.liveWeg} />}
-          {s.geladen && s.strom && !s.datenbank && <Status art="warn" text={T.dash.datenbankWeg} />}
-          <span className="klein">{T.dash.stand} <span id="stand" className="zahl">{zeit(jetzt)}</span>{T.a.uhr("")}, {zeitzoneName()}</span>
+      <div className="page-header">
+        <h1>{T.dash.title}</h1>
+        <div className="status-row" role="status">
+          <Status kind={brokerOk === s.brokers.length && s.brokers.length > 0 ? "ok" : "warn"} text={s.brokers.length ? T.dash.brokerConnected(brokerOk, s.brokers.length) : T.dash.noBroker} />
+          {s.loaded && !s.electricity && <Status kind="warn" text={T.dash.liveGone} />}
+          {s.loaded && s.electricity && !s.database && <Status kind="warn" text={T.dash.databaseGone} />}
+          <span className="small">{T.dash.asOf} <span id="as-of" className="number">{time(now)}</span>{T.a.clock("")}, {timezoneName()}</span>
         </div>
       </div>
-      {stil !== "glas" && rest.length > 0 && <Kennzahlen dashboard={dashboard} rest={rest} />}
-      <KostenKennzahlen />
-      <div className="werkzeugleiste">
-        <div className="tabs" role="tablist" aria-label={T.dash.gespeicherte}>
+      {style !== "glass" && rest.length > 0 && <Metrics dashboard={dashboard} rest={rest} />}
+      <CostMetrics />
+      <div className="toolbar">
+        <div className="tabs" role="tablist" aria-label={T.dash.saved}>
           {s.dashboards.map((d) => (
-            <button key={d.id} type="button" role="tab" aria-selected={d.id === dashboard.id} className="tab" data-dashboard={d.id} data-agent={agentName(d.angelegtVon) ?? undefined}
-              title={agentName(d.angelegtVon) ? T.dash.vonAgentTitel(agentName(d.angelegtVon)!, d.zweck ?? "") : undefined}
-              onClick={() => set((z) => ({ ...z, aktivDashboard: d.id }))} onContextMenu={(e) => menue.zeige(e, `${T.dash.titel} ${d.name}`, tabMenue(d.id))}>{d.name}</button>
+            <button key={d.id} type="button" role="tab" aria-selected={d.id === dashboard.id} className="tab" data-dashboard={d.id} data-agent={agentName(d.createdBy) ?? undefined}
+              title={agentName(d.createdBy) ? T.dash.fromAgentTitle(agentName(d.createdBy)!, d.purpose ?? "") : undefined}
+              onClick={() => set((z) => ({ ...z, activeDashboard: d.id }))} onContextMenu={(e) => menu.show(e, `${T.dash.title} ${d.name}`, tabMenu(d.id))}>{d.name}</button>
           ))}
-          <button type="button" className="tab tab-neu" aria-label={T.dash.neuesDashboard} onClick={() => setDlg({ art: "neu", start: T.dash.neuesDashboard })}><Plus size={14} aria-hidden="true" /> {T.dash.neu}</button>
+          <button type="button" className="tab tab-newValue" aria-label={T.dash.newDashboard} onClick={() => setDialogState({ kind: "newValue", start: T.dash.newDashboard })}><Plus size={14} aria-hidden="true" /> {T.dash.newValue}</button>
         </div>
-        <div className="werkzeuge">
-          <div className="segment segment-zeitraum" role="radiogroup" aria-label={T.zeitraum.gruppe}>
-            {ZEITRAEUME.map((z) => (
-              <button key={z.id} type="button" role="radio" aria-checked={s.zeitraum === z.id} className="segment-knopf" data-zeitraum={z.id} onClick={() => waehleZeitraum(z.id)}>{z.label}</button>
+        <div className="tools">
+          <div className="segment segment-range" role="radiogroup" aria-label={T.range.group}>
+            {RANGES.map((z) => (
+              <button key={z.id} type="button" role="radio" aria-checked={s.range === z.id} className="segment-button" data-range={z.id} onClick={() => chooseRange(z.id)}>{z.label}</button>
             ))}
           </div>
-          <label className="schalter-zeile"><button type="button" role="switch" aria-checked={s.live} aria-label={T.dash.liveLang} className="schalter" onClick={() => set((z) => ({ ...z, live: !z.live }))}><span className="schalter-knopf" /></button><span>{T.dash.live}</span></label>
-          <button type="button" className="knopf knopf-kopf" aria-pressed={baumOffen} onClick={() => setBaumOffen((o) => !o)}><ListTree size={16} aria-hidden="true" /> {T.dash.topicBaum}</button>
-          <button type="button" className="knopf knopf-primaer" onClick={neueKachel}><Plus size={16} aria-hidden="true" /> {T.dash.diagrammHinzu}</button>
+          <label className="toggle-row"><button type="button" role="switch" aria-checked={s.live} aria-label={T.dash.liveLong} className="toggle" onClick={() => set((z) => ({ ...z, live: !z.live }))}><span className="toggle-button" /></button><span>{T.dash.live}</span></label>
+          <button type="button" className="button button-header" aria-pressed={treeOpen} onClick={() => setTreeOpen((o) => !o)}><ListTree size={16} aria-hidden="true" /> {T.dash.topicTree}</button>
+          <button type="button" className="button button-primary" onClick={newTile}><Plus size={16} aria-hidden="true" /> {T.dash.addChart}</button>
         </div>
       </div>
 
-      <Zeitleiste jetzt={jetzt} />
-      {agentName(dashboard.angelegtVon) && (
-        <p className="klein agent-hinweis" data-agent-dashboard={agentName(dashboard.angelegtVon)!}>
-          <span className="marke marke-info">{T.a.vonAgent}</span> {T.dash.agentHinweis(agentName(dashboard.angelegtVon)!, dashboard.zweck ?? "")}
+      <Timeline now={now} />
+      {agentName(dashboard.createdBy) && (
+        <p className="small agent-hint" data-agent-dashboard={agentName(dashboard.createdBy)!}>
+          <span className="badge badge-info">{T.a.fromAgent}</span> {T.dash.agentHint(agentName(dashboard.createdBy)!, dashboard.purpose ?? "")}
         </p>
       )}
-      <div className="dash-raster" data-baum={baumOffen ? "offen" : "zu"}>
-        <section className="kacheln" aria-label={T.dash.diagrammeIn(dashboard.name)}>
-          {dashboard.kacheln.length === 0
-            ? <Leer titel={T.dash.leer} text={T.dash.leerText} />
-            : dashboard.kacheln.map((k, i) => <KachelAnsicht key={k.id} k={k} index={i} anzahl={dashboard.kacheln.length} verschiebe={verschiebe} />)}
+      <div className="dash-interval" data-tree={treeOpen ? "open" : "close"}>
+        <section className="tiles" aria-label={T.dash.chartsIn(dashboard.name)}>
+          {dashboard.tiles.length === 0
+            ? <Empty title={T.dash.empty} text={T.dash.emptyText} />
+            : dashboard.tiles.map((k, i) => <TileView key={k.id} k={k} index={i} count={dashboard.tiles.length} shift={shift} />)}
         </section>
-        {baumOffen && (
-          <aside className="baum-panel panel" aria-label={T.dash.baumZiehen}>
-            <h2>{T.dash.topicBaum}</h2>
-            <p className="klein">{T.dash.baumHinweis}</p>
-            <TopicBaum kompakt />
+        {treeOpen && (
+          <aside className="tree-panel panel" aria-label={T.dash.dragTree}>
+            <h2>{T.dash.topicTree}</h2>
+            <p className="small">{T.dash.treeHint}</p>
+            <TopicTree compact />
           </aside>
         )}
       </div>
 
-      <section className="panel werte" aria-labelledby="werte-titel">
-        <h2 id="werte-titel">{T.dash.werteTitel}</h2>
-        {rest.length === 0 ? <Leer titel={T.dash.keineReihe} text={T.dash.leerReihenText} aktion={<button className="knopf knopf-primaer" onClick={() => gehe("topics")}>{T.dash.zuTopics}</button>} /> : (
-          <div className="tabelle-rahmen">
+      <section className="panel values" aria-labelledby="values-title">
+        <h2 id="values-title">{T.dash.valuesTitle}</h2>
+        {rest.length === 0 ? <Empty title={T.dash.noSeries} text={T.dash.emptySeriesText} action={<button className="button button-primary" onClick={() => walk("topics")}>{T.dash.zuTopics}</button>} /> : (
+          <div className="table-frame">
             <table>
-              <thead><tr><th scope="col">{T.dash.spalten.reihe}</th><th scope="col" className="zahl-sp">{T.dash.spalten.wert}</th><th scope="col" className="zahl-sp">{T.dash.spalten.minimum}</th><th scope="col" className="zahl-sp">{T.dash.spalten.maximum}</th><th scope="col" className="zahl-sp">{T.dash.spalten.mittel}</th><th scope="col" className="zahl-sp">{T.dash.spalten.verbrauch}</th><th scope="col" className="zahl-sp" title={periodenText(tabFenster, s.zeitraum)}>{T.kosten.spalte}</th><th scope="col">{T.dash.spalten.verlauf}</th></tr></thead>
+              <thead><tr><th scope="col">{T.dash.columns.series}</th><th scope="col" className="number-sp">{T.dash.columns.value}</th><th scope="col" className="number-sp">{T.dash.columns.minimum}</th><th scope="col" className="number-sp">{T.dash.columns.maximum}</th><th scope="col" className="number-sp">{T.dash.columns.mean}</th><th scope="col" className="number-sp">{T.dash.columns.consumption}</th><th scope="col" className="number-sp" title={periodText(tabWindow, s.range)}>{T.cost.column}</th><th scope="col">{T.dash.columns.history}</th></tr></thead>
               <tbody>
                 {rest.map((r) => {
-                  const u = zeile(r), e = r.einheit ? " " + r.einheit : "";
-                  const letzter = s.letzte[r.id]?.wert ?? u?.letzterWert ?? null;
-                  const zu = (n: number | null | undefined) => (n == null ? "–" : r.typ === "zustand" ? (n >= 0.5 ? T.a.an : T.a.aus) : zahl(n, 1) + e);
+                  const u = row(r), e = r.unit ? " " + r.unit : "";
+                  const last_value = s.last[r.id]?.value ?? u?.lastValue ?? null;
+                  const fmt = (n: number | null | undefined) => (n == null ? "–" : r.type === "state" ? (n >= 0.5 ? T.a.on : T.a.off) : number(n, 1) + e);
                   return (
-                    <tr key={r.id} data-reihe={r.id} onContextMenu={(ev) => menue.zeige(ev, T.dash.reihe(r.name), [
-                      { label: T.dash.metadatenBearbeiten, onClick: () => { localStorage.setItem("mqttstat.metaReihe", r.id); gehe("settings/metadaten"); } },
-                      { label: T.dash.zumErsten, onClick: () => { const k = dashboard.kacheln[0]; if (!k || k.reihen.some((x) => x.reiheId === r.id)) { melde(T.dash.keinDiagrammFrei); return; } set((z) => ({ ...z, dashboards: z.dashboards.map((d) => (d.id === z.aktivDashboard ? { ...d, kacheln: d.kacheln.map((kk, i) => (i === 0 ? { ...kk, reihen: [...kk.reihen, { reiheId: r.id, farbe: PALETTE[kk.reihen.length % PALETTE.length], achse: "auto" as const, glatt: false }] } : kk)) } : d)) })); } },
+                    <tr key={r.id} data-series={r.id} onContextMenu={(ev) => menu.show(ev, T.dash.series(r.name), [
+                      { label: T.dash.editMetadata, onClick: () => { localStorage.setItem("mqttstat.metaSeries", r.id); walk("settings/metadata"); } },
+                      { label: T.dash.toFirst, onClick: () => { const k = dashboard.tiles[0]; if (!k || k.seriesList.some((x) => x.seriesId === r.id)) { report(T.dash.noChartFree); return; } set((z) => ({ ...z, dashboards: z.dashboards.map((d) => (d.id === z.activeDashboard ? { ...d, tiles: d.tiles.map((kk, i) => (i === 0 ? { ...kk, seriesList: [...kk.seriesList, { seriesId: r.id, color: PALETTE[kk.seriesList.length % PALETTE.length], axis: "auto" as const, smooth: false }] } : kk)) } : d)) })); } },
                     ])}>
-                      <th scope="row"><span className="reihe-name" title={topicPfad(r)}>{anzeigeName(r)}</span></th>
-                      <td className="zahl-sp zahl">{zu(letzter)}</td>
-                      <td className="zahl-sp zahl">{zu(u?.minimum)}</td><td className="zahl-sp zahl">{zu(u?.maximum)}</td><td className="zahl-sp zahl">{r.typ === "zustand" ? "" : zu(u?.mittel)}</td>
-                      <td className="zahl-sp zahl">{r.art !== "zaehler" ? T.a.nichtAnwendbar : u?.verbrauch != null ? zahl(u.verbrauch, 2) + e : "–"}</td>
-                      <td className="zahl-sp zahl" data-kosten={betrag(r.id) ?? ""}>{r.art !== "zaehler" ? T.a.nichtAnwendbar : !hatPreis(r) ? T.kosten.ohne : betrag(r.id) == null ? "–" : (r.richtung === "erzeugung" ? `${T.balken.ertrag} ` : "") + euro(betrag(r.id))}</td>
-                      <td className="spark-zelle"><Spark werte={u?.verlauf ?? []} /></td>
+                      <th scope="row"><span className="series-name" title={topicPath(r)}>{displayName(r)}</span></th>
+                      <td className="number-sp number">{fmt(last_value)}</td>
+                      <td className="number-sp number">{fmt(u?.minimum)}</td><td className="number-sp number">{fmt(u?.maximum)}</td><td className="number-sp number">{r.type === "state" ? "" : fmt(u?.mean)}</td>
+                      <td className="number-sp number">{r.kind !== "counter" ? T.a.notApplicable : u?.consumption != null ? number(u.consumption, 2) + e : "–"}</td>
+                      <td className="number-sp number" data-cost={amount(r.id) ?? ""}>{r.kind !== "counter" ? T.a.notApplicable : !hasPrice(r) ? T.cost.none : amount(r.id) == null ? "–" : (r.direction === "generation" ? `${T.bar.earnings} ` : "") + euro(amount(r.id))}</td>
+                      <td className="spark-cell"><Spark values={u?.history ?? []} /></td>
                     </tr>
                   );
                 })}
               </tbody>
-              {preisIds && (
+              {priceIds && (
                 <tfoot>
-                  <tr className="summenzeile" data-summe-kosten={summeKosten} data-summe-ertrag={summeErtrag}>
-                    <th scope="row">{T.kosten.summe}</th>
-                    <td colSpan={5} className="zahl-sp klein">{T.dash.summeKosten(euro(summeKosten))}{summeErtrag > 0 ? ` · ${T.balken.ertrag} ${euro(summeErtrag)} · ${T.kosten.netto}` : ""}</td>
-                    <td className="zahl-sp zahl"><strong>{euro(summeKosten - summeErtrag)}</strong></td>
+                  <tr className="total-row" data-total-cost={totalCost} data-total-earnings={totalEarnings}>
+                    <th scope="row">{T.cost.total}</th>
+                    <td colSpan={5} className="number-sp small">{T.dash.totalCost(euro(totalCost))}{totalEarnings > 0 ? ` · ${T.bar.earnings} ${euro(totalEarnings)} · ${T.cost.net}` : ""}</td>
+                    <td className="number-sp number"><strong>{euro(totalCost - totalEarnings)}</strong></td>
                     <td />
                   </tr>
                 </tfoot>
@@ -515,10 +515,10 @@ export function Dashboard() {
             </table>
           </div>
         )}
-        <p className="klein">{T.dash.fuss(datumZeit(jetzt), zeitzoneName())}{preisIds ? ` ${T.kosten.spalte}: ${periodenText(tabFenster, s.zeitraum)}. ${T.kosten.fussnote}` : ""}</p>
+        <p className="small">{T.dash.footer(dateTime(now), timezoneName())}{priceIds ? ` ${T.cost.column}: ${periodText(tabWindow, s.range)}. ${T.cost.footnote}` : ""}</p>
       </section>
-      {dlg && <NameDialog titel={dlg.art === "neu" ? T.dash.neuesDashboard : T.dash.umbenennenDashboard} start={dlg.start} zu={() => setDlg(null)}
-        ok={(n) => (dlg.art === "neu" ? void neuesDashboard(n) : set((z) => ({ ...z, dashboards: z.dashboards.map((d) => (d.id === dlg.id ? { ...d, name: n } : d)) })))} />}
+      {dialog && <NameDialog title={dialog.kind === "newValue" ? T.dash.newDashboard : T.dash.renameDashboard} start={dialog.start} close={() => setDialogState(null)}
+        ok={(n) => (dialog.kind === "newValue" ? void newDashboard(n) : set((z) => ({ ...z, dashboards: z.dashboards.map((d) => (d.id === dialog.id ? { ...d, name: n } : d)) })))} />}
     </>
   );
 }

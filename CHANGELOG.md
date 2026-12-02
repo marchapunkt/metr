@@ -20,7 +20,7 @@ First public release.
 - German and English interface.
 - Home Assistant add-on with sidebar entry (Ingress) and its own database.
 - Daily database backup and a backup before every update.
-- Update by button (update service) or by hand; install with one command (`paket/install.sh`).
+- Update by button (update service) or by hand; install with one command (`package/install.sh`).
 - Container images for amd64 and arm64 on `ghcr.io`.
 
 [Unreleased]: https://github.com/marchapunkt/metr/compare/v0.1.0...HEAD

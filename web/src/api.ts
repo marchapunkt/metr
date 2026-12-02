@@ -1,156 +1,156 @@
-// Schmale Schicht über fetch: JSON in, JSON aus, Fehlertext der API als Meldung.
-import type { Art, Auswahl, Beispiel, Broker, BrokerStatus, Eingang, Dashboard, Ereignis, Kachel, Reihe, TopicEintrag, Typ, Uebersicht, Aufbewahrung } from "./types";
-import { ebeneFuer, type Ebene, type Raster } from "./fenster";
-import { euroText } from "./zeit";
-import { sprache, T } from "./texte";
+// Thin layer over fetch: JSON in, JSON out, error text of the API as the message.
+import type { Kind, Selection, Example, Broker, BrokerStatus, Ingest, Dashboard, Event, Tile, Series, TopicEntry, Type, Overview, Retention } from "./types";
+import { layerFor, type Level, type Interval } from "./window";
+import { euroText } from "./time";
+import { language, T } from "./i18n";
 import { csvFormat } from "./csv";
 
-/** Pfad, unter dem die Oberfläche liegt: leer bei / , unter Home-Assistant-Ingress /api/hassio_ingress/<token>.
- * Alle Aufrufe an /api gehen relativ dazu (sonst landeten sie bei der API von Home Assistant). */
+/** Path under which the UI lives: empty at / , under Home Assistant Ingress /api/hassio_ingress/<token>.
+ *  All calls to /api are relative to it (otherwise they would hit the Home Assistant API). */
 export const BASIS = (() => { try { return new URL(".", location.href).pathname.replace(/\/$/, ""); } catch { return ""; } })();
-export const apiUrl = (pfad: string) => (pfad.startsWith("/") ? BASIS + pfad : pfad);
+export const apiUrl = (path: string) => (path.startsWith("/") ? BASIS + path : path);
 
-export class ApiFehler extends Error { constructor(public status: number, text: string) { super(text); } }
+export class ApiError extends Error { constructor(public status: number, text: string) { super(text); } }
 
-async function anfrage<T>(methode: string, pfad: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let r: Response;
   try {
-    // Accept-Language: Fehlertexte der API in der Sprache der Oberfläche
-    const kopf: Record<string, string> = { "accept-language": sprache() };
-    if (body !== undefined) kopf["content-type"] = "application/json";
-    r = await fetch(apiUrl(pfad), { method: methode, headers: kopf, body: body === undefined ? undefined : JSON.stringify(body) });
-  } catch { throw new ApiFehler(0, T.serverWeg); }
-  if (r.status === 401 && pfad.startsWith("/api/")) window.dispatchEvent(new Event("anmeldung-noetig"));   // Sitzung abgelaufen: Anmeldemaske
+    // Accept-Language: error texts of the API in the UI language
+    const header: Record<string, string> = { "accept-language": language() };
+    if (body !== undefined) header["content-type"] = "application/json";
+    r = await fetch(apiUrl(path), { method: method, headers: header, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch { throw new ApiError(0, T.serverGone); }
+  if (r.status === 401 && path.startsWith("/api/")) window.dispatchEvent(new Event("login-noetig"));   // session expired: login screen
   if (!r.ok) {
-    let text = T.a.fehlerCode(r.status);
-    try { const j = await r.json(); const d = j.detail; text = typeof d === "string" ? d : Array.isArray(d) ? d.map((x: { msg?: string }) => x.msg).filter(Boolean).join("; ") : text; } catch { /* kein JSON */ }
-    throw new ApiFehler(r.status, text);
+    let text = T.a.errorCode(r.status);
+    try { const j = await r.json(); const d = j.detail; text = typeof d === "string" ? d : Array.isArray(d) ? d.map((x: { msg?: string }) => x.msg).filter(Boolean).join("; ") : text; } catch { /* not JSON */ }
+    throw new ApiError(r.status, text);
   }
   return r.status === 204 ? (undefined as T) : ((await r.json()) as T);
 }
-export const holen = <T>(pfad: string) => anfrage<T>("GET", pfad);
-export const senden = <T>(methode: "POST" | "PATCH" | "PUT" | "DELETE", pfad: string, body?: unknown) => anfrage<T>(methode, pfad, body);
+export const get = <T>(path: string) => request<T>("GET", path);
+export const send = <T>(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown) => request<T>(method, path, body);
 
 const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : null);
 
 interface BrokerApi {
-  id: number; name: string; host: string; port: number; benutzer: string; passwort_gesetzt: boolean; aktiv: boolean; status: string; hinweis: string; status_seit: string | null; letzte_nachricht: string | null; topics: number;
-  typ?: string; url?: string; token_gesetzt?: boolean; supervisor?: boolean; zustaende?: Record<string, number>; zustaende_eigen?: boolean;
-  erlaubte_ips?: string[]; direkt?: boolean; rate_pro_minute?: number; schluessel_gesetzt?: boolean; schluessel_erneuert?: string | null; beispiel?: Beispiel;
+  id: number; name: string; host: string; port: number; username: string; password_set: boolean; active: boolean; status: string; hint: string; status_since: string | null; last_message: string | null; topics: number;
+  type?: string; url?: string; token_set?: boolean; supervisor?: boolean; states?: Record<string, number>; states_custom?: boolean;
+  allowed_ips?: string[]; direct?: boolean; rate_per_minute?: number; key_set?: boolean; key_renewed?: string | null; example?: Example;
 }
-export const statusAusApi = (s: string): BrokerStatus => (s === "verbunden" || s === "inaktiv" || s === "bereit" ? s : "getrennt");
-export const brokerAusApi = (b: BrokerApi): Broker => ({
-  id: String(b.id), name: b.name, host: b.host, port: b.port, benutzer: b.benutzer, passwortGesetzt: b.passwort_gesetzt, aktiv: b.aktiv,
-  status: statusAusApi(b.status), hinweis: b.hinweis, seit: ms(b.status_seit), letzteNachricht: ms(b.letzte_nachricht), topics: b.topics,
-  typ: b.typ === "http" ? "http" : b.typ === "ha" ? "ha" : "mqtt",
-  ha: b.typ === "ha" ? { url: b.url ?? b.host, tokenGesetzt: !!b.token_gesetzt, supervisor: !!b.supervisor, zustaende: b.zustaende ?? {}, zustaendeEigen: !!b.zustaende_eigen } : undefined,
-  http: b.typ === "http" ? { erlaubteIps: b.erlaubte_ips ?? [], direkt: !!b.direkt, ratePro: b.rate_pro_minute ?? 600, schluesselGesetzt: !!b.schluessel_gesetzt, schluesselErneuert: ms(b.schluessel_erneuert), adresse: b.beispiel?.adresse ?? "" } : undefined,
+export const statusFromApi = (s: string): BrokerStatus => (s === "connected" || s === "inactive" || s === "ready" ? s : "disconnected");
+export const brokerFromApi = (b: BrokerApi): Broker => ({
+  id: String(b.id), name: b.name, host: b.host, port: b.port, username: b.username, passwordSet: b.password_set, active: b.active,
+  status: statusFromApi(b.status), hint: b.hint, since: ms(b.status_since), lastMessage: ms(b.last_message), topics: b.topics,
+  type: b.type === "http" ? "http" : b.type === "ha" ? "ha" : "mqtt",
+  ha: b.type === "ha" ? { url: b.url ?? b.host, tokenSet: !!b.token_set, supervisor: !!b.supervisor, states: b.states ?? {}, statesCustom: !!b.states_custom } : undefined,
+  http: b.type === "http" ? { allowedIps: b.allowed_ips ?? [], direct: !!b.direct, ratePer: b.rate_per_minute ?? 600, keySet: !!b.key_set, keyRenewed: ms(b.key_renewed), address: b.example?.address ?? "" } : undefined,
 });
-export const ladeBroker = async () => (await holen<BrokerApi[]>("/api/broker")).map(brokerAusApi);
+export const loadBroker = async () => (await get<BrokerApi[]>("/api/broker")).map(brokerFromApi);
 
-interface ReiheApi { id: number; broker_id: number; topic: string; feld: string; typ: string; art: Art; name: string; einheit: string; beschreibung: string; raum: string; tags: string[]; auswahl_id: number | null; auswahl_muster: string | null; auswahl_mehrere: boolean; beendet: boolean; pausiert: boolean; meta_auto?: string[]; angelegt_von?: string; zweck?: string; meta_agent?: string[]; farbe?: string | null;
-  richtung?: string; preis_art?: string; preis_fest?: number | null; preis_reihe?: number | null; preis_einheit?: string; meta_manuell?: string[] }
-export const reiheAusApi = (r: ReiheApi): Reihe => ({
-  id: String(r.id), topic: r.topic, feld: r.feld || undefined, broker: String(r.broker_id), name: r.name, einheit: r.einheit, beschreibung: r.beschreibung,
-  raum: r.raum, tags: r.tags, art: r.art, typ: r.typ === "zustand" ? "zustand" : "zahl", pausiert: r.pausiert, beendet: r.beendet,
-  auswahlId: r.auswahl_id == null ? null : String(r.auswahl_id), muster: r.auswahl_muster, auswahlMehrere: r.auswahl_mehrere, metaAuto: r.meta_auto ?? [],
-  angelegtVon: r.angelegt_von ?? "nutzer", zweck: r.zweck ?? "", metaAgent: r.meta_agent ?? [], farbe: r.farbe ?? null,
-  richtung: r.richtung === "erzeugung" ? "erzeugung" : "bezug", preisArt: r.preis_art === "fest" || r.preis_art === "reihe" ? r.preis_art : "ohne",
-  preisFest: r.preis_fest ?? null, preisReihe: r.preis_reihe == null ? null : String(r.preis_reihe), preisEinheit: r.preis_einheit === "eur" ? "eur" : "ct",
-  metaManuell: r.meta_manuell ?? [],
+interface SeriesApi { id: number; broker_id: number; topic: string; field: string; type: string; kind: Kind; name: string; unit: string; description: string; room: string; tags: string[]; selection_id: number | null; selection_pattern: string | null; selection_multiple: boolean; ended: boolean; paused: boolean; meta_auto?: string[]; created_by?: string; purpose?: string; meta_agent?: string[]; color?: string | null;
+  direction?: string; price_kind?: string; price_fixed?: number | null; price_series?: number | null; price_unit?: string; meta_manual?: string[] }
+export const seriesFromApi = (r: SeriesApi): Series => ({
+  id: String(r.id), topic: r.topic, field: r.field || undefined, broker: String(r.broker_id), name: r.name, unit: r.unit, description: r.description,
+  room: r.room, tags: r.tags, kind: r.kind, type: r.type === "state" ? "state" : "number", paused: r.paused, ended: r.ended,
+  selectionId: r.selection_id == null ? null : String(r.selection_id), pattern: r.selection_pattern, selectionMultiple: r.selection_multiple, metaAuto: r.meta_auto ?? [],
+  createdBy: r.created_by ?? "user", purpose: r.purpose ?? "", metaAgent: r.meta_agent ?? [], color: r.color ?? null,
+  direction: r.direction === "generation" ? "generation" : "consumption", priceKind: r.price_kind === "fixed" || r.price_kind === "series" ? r.price_kind : "none",
+  priceFixed: r.price_fixed ?? null, priceSeries: r.price_series == null ? null : String(r.price_series), priceUnit: r.price_unit === "eur" ? "eur" : "ct",
+  metaManual: r.meta_manual ?? [],
 });
-export const ladeReihen = async () => (await holen<ReiheApi[]>("/api/reihen")).map(reiheAusApi);
+export const loadSeries = async () => (await get<SeriesApi[]>("/api/series")).map(seriesFromApi);
 
-interface AuswahlApi { id: number; broker_id: number; muster: string; feld: string; aktiv: boolean; angelegt_von?: string; zweck?: string }
-export const ladeAuswahl = async (): Promise<Auswahl[]> =>
-  (await holen<AuswahlApi[]>("/api/auswahl")).map((a) => ({ id: String(a.id), broker: String(a.broker_id), muster: a.muster, feld: a.feld, aktiv: a.aktiv, angelegtVon: a.angelegt_von ?? "nutzer", zweck: a.zweck ?? "" }));
+interface SelectionApi { id: number; broker_id: number; pattern: string; field: string; active: boolean; created_by?: string; purpose?: string }
+export const loadSelection = async (): Promise<Selection[]> =>
+  (await get<SelectionApi[]>("/api/selection")).map((a) => ({ id: String(a.id), broker: String(a.broker_id), pattern: a.pattern, field: a.field, active: a.active, createdBy: a.created_by ?? "user", purpose: a.purpose ?? "" }));
 
-interface HaInfo { entity_id?: string; name?: string; bereich?: string; einheit?: string }
-interface BaumApi { topics: { topic: string; wert: string; zeit: string; typ: string; felder: Record<string, string> | null; anzahl: number; info?: HaInfo }[] }
-export const ladeBaum = async (broker: string): Promise<TopicEintrag[]> =>
-  (await holen<BaumApi>(`/api/broker/${broker}/baum`)).topics.map((t) => ({
-    topic: t.topic, typ: (["zahl", "zustand", "json", "text"].includes(t.typ) ? t.typ : "text") as Typ, broker, letzter: t.wert, zeit: Date.parse(t.zeit), anzahl: t.anzahl,
-    felder: t.felder ? Object.entries(t.felder).map(([name, wert]) => ({ name, wert })) : undefined,
-    // Home Assistant: Anzeigename und Bereich; der Baum gruppiert nach Bereich, dann Domain (Topic bleibt domain/objekt)
-    ...(t.info?.entity_id ? { name: t.info.name, bereich: t.info.bereich, pfad: `${t.info.bereich || T.ha.ohneBereich}/${t.topic}` } : {}),
+interface HaInfo { entity_id?: string; name?: string; area?: string; unit?: string }
+interface TreeApi { topics: { topic: string; value: string; time: string; type: string; fields: Record<string, string> | null; count: number; info?: HaInfo }[] }
+export const loadTree = async (broker: string): Promise<TopicEntry[]> =>
+  (await get<TreeApi>(`/api/broker/${broker}/tree`)).topics.map((t) => ({
+    topic: t.topic, type: (["number", "state", "json", "text"].includes(t.type) ? t.type : "text") as Type, broker, last_value: t.value, time: Date.parse(t.time), count: t.count,
+    fields: t.fields ? Object.entries(t.fields).map(([name, value]) => ({ name, value })) : undefined,
+    // Home Assistant: display name and area; the tree groups by area, then domain (topic stays domain/object)
+    ...(t.info?.entity_id ? { name: t.info.name, area: t.info.area, path: `${t.info.area || T.ha.withoutArea}/${t.topic}` } : {}),
   }));
 
-/** HTTP-Eingang: letzte Eingänge einer Quelle (seit dem letzten Start der App). */
-export const ladeEingaenge = async (quelle: string): Promise<Eingang[]> =>
-  (await holen<{ zeit: string; name: string; wert: string; ergebnis: string }[]>(`/api/eingang/quellen/${quelle}/protokoll`)).map((e) => ({ ...e, zeit: Date.parse(e.zeit) }));
+/** HTTP input: latest inputs of a source (since the last app start). */
+export const loadIngests = async (source: string): Promise<Ingest[]> =>
+  (await get<{ time: string; name: string; value: string; result: string }[]>(`/api/ingest/sources/${source}/log`)).map((e) => ({ ...e, time: Date.parse(e.time) }));
 
-interface DashboardApi { id: number; name: string; layout: { kacheln?: Kachel[]; kennzahlen?: (string | number)[] }; angelegt_von?: string; zweck?: string }
-export const dashboardAusApi = (d: DashboardApi): Dashboard => ({ id: String(d.id), name: d.name, kacheln: d.layout.kacheln ?? [], ...(Array.isArray(d.layout.kennzahlen) ? { kennzahlen: d.layout.kennzahlen.map(String) } : {}), angelegtVon: d.angelegt_von ?? "nutzer", zweck: d.zweck ?? "" });
-/** Agenten-Kennzeichnung: "agent/<name>" -> "<name>", sonst null (vom Nutzer). */
-export const agentName = (von: string | undefined) => (von && von.startsWith("agent/") ? von.slice(6) : null);
-export const ladeDashboards = async () => (await holen<DashboardApi[]>("/api/dashboards")).map(dashboardAusApi);
-/** Layout, das der Server speichert: Diagramme und (falls gewählt) die Kennzahlen. */
-export const layoutVon = (d: Dashboard) => ({ kacheln: d.kacheln, ...(d.kennzahlen ? { kennzahlen: d.kennzahlen } : {}) });
-export const speichereDashboard = (d: Dashboard) => senden("PUT", `/api/dashboards/${d.id}`, { name: d.name, layout: layoutVon(d) });
+interface DashboardApi { id: number; name: string; layout: { tiles?: Tile[]; metrics?: (string | number)[] }; created_by?: string; purpose?: string }
+export const dashboardFromApi = (d: DashboardApi): Dashboard => ({ id: String(d.id), name: d.name, tiles: d.layout.tiles ?? [], ...(Array.isArray(d.layout.metrics) ? { metrics: d.layout.metrics.map(String) } : {}), createdBy: d.created_by ?? "user", purpose: d.purpose ?? "" });
+/** Agent marker: "agent/<name>" -> "<name>", otherwise null (from the user). */
+export const agentName = (start: string | undefined) => (start && start.startsWith("agent/") ? start.slice(6) : null);
+export const loadDashboards = async () => (await get<DashboardApi[]>("/api/dashboards")).map(dashboardFromApi);
+/** Layout the server stores: charts and (if chosen) the metrics. */
+export const layoutStart = (d: Dashboard) => ({ tiles: d.tiles, ...(d.metrics ? { metrics: d.metrics } : {}) });
+export const saveDashboard = (d: Dashboard) => send("PUT", `/api/dashboards/${d.id}`, { name: d.name, layout: layoutStart(d) });
 
-interface EreignisApi { zeit: string; broker_id: number | null; art: string; text: string }
-export const ladeEreignisse = async (): Promise<Ereignis[]> =>
-  (await holen<EreignisApi[]>("/api/ereignisse?limit=100")).map((e, i) => ({
-    id: `${e.zeit}-${i}`, zeit: Date.parse(e.zeit), stufe: e.art.includes("fehler") ? "fehler" : e.art === "getrennt" ? "warnung" : "info",
-    art: e.art, roh: e.text,
+interface EventApi { time: string; broker_id: number | null; kind: string; text: string }
+export const loadEvents = async (): Promise<Event[]> =>
+  (await get<EventApi[]>("/api/events?limit=100")).map((e, i) => ({
+    id: `${e.time}-${i}`, time: Date.parse(e.time), level: e.kind.includes("error") ? "error" : e.kind === "disconnected" ? "warning" : "info",
+    kind: e.kind, raw: e.text,
   }));
 
-interface UebersichtApi { reihe_id: number; letzter_zeit: string | null; letzter_wert: number | null; stunde: { minimum: number | null; maximum: number | null; mittel: number | null; anzahl: number; verbrauch: number | null }; verlauf: number[] }
-export const ladeUebersicht = async (): Promise<Uebersicht[]> =>
-  (await holen<UebersichtApi[]>("/api/uebersicht")).map((u) => ({
-    reiheId: String(u.reihe_id), letzterWert: u.letzter_wert, letzterZeit: ms(u.letzter_zeit), verlauf: u.verlauf,
-    minimum: u.stunde.minimum, maximum: u.stunde.maximum, mittel: u.stunde.mittel, anzahl: u.stunde.anzahl, verbrauch: u.stunde.verbrauch,
+interface OverviewApi { series_id: number; last_time: string | null; last_value: number | null; hour: { minimum: number | null; maximum: number | null; mean: number | null; count: number; consumption: number | null }; history: number[] }
+export const loadOverview = async (): Promise<Overview[]> =>
+  (await get<OverviewApi[]>("/api/overview")).map((u) => ({
+    seriesId: String(u.series_id), lastValue: u.last_value, lastTime: ms(u.last_time), history: u.history,
+    minimum: u.hour.minimum, maximum: u.hour.maximum, mean: u.hour.mean, count: u.hour.count, consumption: u.hour.consumption,
   }));
 
-export const ladeAufbewahrung = async (): Promise<Aufbewahrung> => {
-  const a = await holen<{ roh_tage: number | null; datenbank_bytes: number; roh_bytes: number; kennzahl_bytes: number; frei_bytes: number }>("/api/aufbewahrung");
-  return { rohTage: a.roh_tage, datenbankBytes: a.datenbank_bytes, rohBytes: a.roh_bytes, kennzahlBytes: a.kennzahl_bytes, freiBytes: a.frei_bytes };
+export const loadRetention = async (): Promise<Retention> => {
+  const a = await get<{ raw_days: number | null; database_bytes: number; raw_bytes: number; metric_bytes: number; free_bytes: number }>("/api/retention");
+  return { rawDays: a.raw_days, databaseBytes: a.database_bytes, rawBytes: a.raw_bytes, metricBytes: a.metric_bytes, freeBytes: a.free_bytes };
 };
 
-export type Punkte = [number, number][];
-/** Band einer Kennzahl-Reihe: [Abschnittsbeginn, Minimum, Maximum] */
+export type Points = [number, number][];
+/** Band of a metric series: [section start, minimum, maximum] */
 export type Band = [number, number, number][];
-/** Rohwerte: höchstens so viele Punkte über den ganzen Zeitraum, vom Server in Zeitfenster zusammengefasst (sonst füllt ein Sekundentakt das Limit mit den ältesten Werten). */
-const PUNKTE = 2000;
+/** Raw values: at most this many points over the whole range, condensed by the server into time windows (otherwise a one-second cadence fills the limit with the oldest values). */
+const POINTS = 2000;
 const iso = (ms: number) => encodeURIComponent(new Date(ms).toISOString());
-/** Rohwerte einer Reihe als [Zeit in ms, Wert] (Zustände: letzter Wert je Zeitfenster). */
-export async function ladeWerte(reihe: string, von: number, bis: number): Promise<Punkte> {
-  const rows = await holen<{ zeit: string; wert: number }[]>(`/api/reihen/${reihe}/werte?von=${iso(von)}&bis=${iso(bis)}&ebene=roh&limit=50000&punkte=${PUNKTE}`);
-  return rows.map((r) => [Date.parse(r.zeit), r.wert]);
+/** Raw values of a series as [time in ms, value] (states: last value per time window). */
+export async function loadValues(series: string, start: number, end: number): Promise<Points> {
+  const rows = await get<{ time: string; value: number }[]>(`/api/series/${series}/values?start=${iso(start)}&end=${iso(end)}&level=raw&limit=50000&points=${POINTS}`);
+  return rows.map((r) => [Date.parse(r.time), r.value]);
 }
-/** Stunden- oder Tageskennzahlen mehrerer Reihen in einer Abfrage: Mittel (zeitgewichtet; bei Zuständen Anteil „ein“) und Band Minimum bis Maximum. */
-export async function ladeKennzahlWerte(reihen: string[], von: number, bis: number, ebene: "stunde" | "tag"): Promise<Record<string, { punkte: Punkte; band: Band }>> {
-  if (!reihen.length) return {};
-  const roh = await holen<Record<string, [string, number | null, number | null, number | null][]>>(`/api/werte?reihen=${reihen.join(",")}&von=${iso(von)}&bis=${iso(bis)}&ebene=${ebene}`);
-  return Object.fromEntries(Object.entries(roh).map(([id, rows]) => {
-    const punkte: Punkte = [], band: Band = [];
-    for (const [z, mittel, min, max] of rows) {
+/** Hourly or daily metrics of several series in one query: mean (time-weighted; for states the share "on") and band minimum to maximum. */
+export async function loadMetricValues(seriesList: string[], start: number, end: number, level: "hour" | "day"): Promise<Record<string, { points: Points; band: Band }>> {
+  if (!seriesList.length) return {};
+  const raw = await get<Record<string, [string, number | null, number | null, number | null][]>>(`/api/values?seriesList=${seriesList.join(",")}&start=${iso(start)}&end=${iso(end)}&level=${level}`);
+  return Object.fromEntries(Object.entries(raw).map(([id, rows]) => {
+    const points: Points = [], band: Band = [];
+    for (const [z, mean, min, max] of rows) {
       const t = Date.parse(z);
-      if (mittel != null) punkte.push([t, mittel]);
+      if (mean != null) points.push([t, mean]);
       if (min != null && max != null) band.push([t, min, max]);
     }
-    return [id, { punkte, band }];
+    return [id, { points, band }];
   }));
 }
-/** CSV in derselben Auflösung wie das Diagramm (Tageskennzahlen ab 62 Tagen, Stundenkennzahlen ab 2 Tagen); Trenn- und Dezimalzeichen
- *  nach der Wahl in Settings › Darstellung (Standard nach Sprache), Spaltenköpfe in der Sprache der Oberfläche. */
-export const csvAdresse = (reihen: string[], von: number, bis: number, name: string, ebene: Ebene = ebeneFuer(bis - von)) =>
-  BASIS + `/api/export.csv?reihen=${reihen.join(",")}&von=${iso(von)}&bis=${iso(bis)}&ebene=${ebene}&name=${encodeURIComponent(name)}&trenner=${csvFormat().trenner}&dezimal=${csvFormat().dezimal}&sprache=${sprache()}`;
+/** CSV at the same resolution as the chart (daily metrics from 62 days, hourly metrics from 2 days); separator and decimal character
+ *  per the choice in Settings › Appearance (default by language), column headers in the UI language. */
+export const csvAddress = (seriesList: string[], start: number, end: number, name: string, level: Level = layerFor(end - start)) =>
+  BASIS + `/api/export.csv?seriesList=${seriesList.join(",")}&start=${iso(start)}&end=${iso(end)}&level=${level}&name=${encodeURIComponent(name)}&separator=${csvFormat().separator}&decimal=${csvFormat().decimal}&language=${language()}`;
 
-/** Balken je Rasterabschnitt: [Beginn in ms, Verbrauch, Betrag in Euro (Kosten oder Ertrag; null ohne Preis), Mittel (Momentwerte), Verbrauch ohne Preis] */
-export type BalkenZeile = [number, number | null, number | null, number | null, number];
-export interface VerbrauchReihe { richtung: "bezug" | "erzeugung"; preisArt: string; zeilen: BalkenZeile[]; summe: { verbrauch: number | null; kosten?: number | null; ertrag?: number | null } }
-/** Verbrauch, Kosten (bzw. Ertrag) und Mittel je Raster für mehrere Reihen; gerechnet in der Datenbank (app/kosten.py). */
-export async function ladeVerbrauch(reihen: string[], von: number, bis: number, raster: Raster): Promise<Record<string, VerbrauchReihe>> {
-  if (!reihen.length) return {};
-  const d = await holen<{ reihen: Record<string, { richtung: string; preis_art: string; zeilen: [string, number | null, number | null, number | null, number][]; summe: VerbrauchReihe["summe"] }> }>(`/api/verbrauch?reihen=${reihen.join(",")}&von=${iso(von)}&bis=${iso(bis)}&raster=${raster}`);
-  return Object.fromEntries(Object.entries(d.reihen).map(([id, r]) => [id, {
-    richtung: r.richtung === "erzeugung" ? "erzeugung" : "bezug", preisArt: r.preis_art, summe: r.summe,
-    zeilen: r.zeilen.map(([z, v, b, m, o]) => [Date.parse(z), v, b, m, o ?? 0] as BalkenZeile),
+/** Bars per grid section: [start in ms, consumption, amount in euro (cost or revenue; null without price), mean (gauge values), consumption without price] */
+export type BarRow = [number, number | null, number | null, number | null, number];
+export interface ConsumptionSeries { direction: "consumption" | "generation"; priceKind: string; table_rows: BarRow[]; total: { consumption: number | null; cost?: number | null; earnings?: number | null } }
+/** Consumption, cost (or revenue) and mean per grid for several series; computed in the database (app/cost.py). */
+export async function loadConsumption(seriesList: string[], start: number, end: number, interval: Interval): Promise<Record<string, ConsumptionSeries>> {
+  if (!seriesList.length) return {};
+  const d = await get<{ seriesList: Record<string, { direction: string; price_kind: string; table_rows: [string, number | null, number | null, number | null, number][]; total: ConsumptionSeries["total"] }> }>(`/api/consumption?seriesList=${seriesList.join(",")}&start=${iso(start)}&end=${iso(end)}&interval=${interval}`);
+  return Object.fromEntries(Object.entries(d.seriesList).map(([id, r]) => [id, {
+    direction: r.direction === "generation" ? "generation" : "consumption", priceKind: r.price_kind, total: r.total,
+    table_rows: r.table_rows.map(([z, v, b, m, o]) => [Date.parse(z), v, b, m, o ?? 0] as BarRow),
   }]));
 }
-export interface KostenTeil { kosten: number; ertrag: number; netto: number; stunden_ohne_preis: number; von: string; bis: string }
-export interface KostenPeriode extends KostenTeil { periode: "heute" | "woche" | "monat" | "jahr"; vergleich: KostenTeil & { rueck: string }; differenz_netto: number }
-export const ladeKostenKennzahlen = (vergleich: string) => holen<{ reihen: number[]; perioden: KostenPeriode[] }>(`/api/kosten/kennzahlen?vergleich=${vergleich}`);
-/** Euro für die Anzeige (Formatierung nach Sprache in zeit.ts). */
+export interface CostPart { cost: number; earnings: number; net: number; hours_without_price: number; start: string; end: string }
+export interface CostPeriod extends CostPart { period: "today" | "week" | "month" | "year"; comparison: CostPart & { back: string }; difference_net: number }
+export const loadCostMetrics = (comparison: string) => get<{ seriesList: number[]; periods: CostPeriod[] }>(`/api/cost/metrics?comparison=${comparison}`);
+/** Euro for display (formatting by language in time.ts). */
 export const euro = euroText;

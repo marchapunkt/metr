@@ -1,5 +1,5 @@
-# METR als Home-Assistant-Add-on. Ein Container: PostgreSQL mit TimescaleDB, Collector und Oberfläche
-# (run.sh startet und überwacht alle drei). Daten in /data (Add-on-Volume, in HA-Sicherungen enthalten).
+# METR as a Home Assistant add-on. One container: PostgreSQL with TimescaleDB, collector and UI
+# (run.sh starts and supervises all three). Data in /data (add-on volume, included in HA backups).
 name: METR
 version: "0.1.0"
 slug: metr
@@ -21,10 +21,10 @@ ports:
 ports_description:
   8095/tcp: Direct access (web UI with its own login, MCP for agents). Leave empty to use Home Assistant only.
 options:
-  sprache: auto
+  language: auto
   mcp: false
 schema:
-  sprache: list(auto|de|en)
-  zeitzone: str?
+  language: list(auto|de|en)
+  timezone: str?
   mcp: bool
-  basis_url: url?
+  base_url: url?

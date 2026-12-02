@@ -1,4 +1,4 @@
-"""Grund-API: Broker, Status, Topic-Baum (aus dem RAM des Collectors), Auswahl, Reihen."""
+"""Core API: brokers, status, topic tree (from the collector's RAM), selections, series."""
 import json
 import logging
 import os
@@ -17,11 +17,11 @@ from fastapi.responses import Response
 from starlette.routing import Route
 from pydantic import BaseModel, Field
 
-from .. import anmeldung, db, farben, geheim, konfig, mcp_server
-from . import eingang, homeassistant, system, zusatz
-from ..texte import PRODUKT, Sprache, t as T, t_installation
-from ..collector import wert as w
-from ..zeit import berlin
+from .. import login, db, colors, secret, config, mcp_server
+from . import ingest, homeassistant, system, extras
+from ..i18n import PRODUCT, Language, t as T, t_installation
+from ..collector import value as w
+from ..timeutil import berlin
 
 _log = logging.getLogger("app")
 _db_problem: tuple[str, dict] | None = None   # last failed database start check (shown in /api/status)
@@ -34,10 +34,10 @@ def _db_setup() -> bool:
     problem = db.check()
     if problem is None:
         try:
-            db.anwenden(os.environ.get("METR_READER_PASSWORD"))
-            with db.verbinden() as k:
-                anmeldung.einrichten(k)
-                homeassistant.supervisor_quelle_sichern(k)   # nur im Add-on (METR_HA_SUPERVISOR=on)
+            db.apply(os.environ.get("METR_READER_PASSWORD"))
+            with db.connect() as k:
+                login.set_up(k)
+                homeassistant.ensure_supervisor_source(k)   # add-on only (METR_HA_SUPERVISOR=on)
         except psycopg.Error as e:
             problem = ("db_setup_failed", {"detail": db.clean_error(e)})
     if problem and problem != _db_problem:
@@ -55,132 +55,132 @@ def _db_retry(stop: threading.Event) -> None:
 
 
 @asynccontextmanager
-async def _lebenszyklus(a):
+async def _lifecycle(a):
     a.state.db_retry_stop = threading.Event()   # ends the retry when the app stops
     if os.environ.get("METR_APPLY_SCHEMA", "1") == "1":
         try:
-            db.warten(20)   # bundled database: may still be starting
+            db.wait(20)   # bundled database: may still be starting
         except psycopg.OperationalError:
             pass
         if not _db_setup():
             threading.Thread(target=_db_retry, args=(a.state.db_retry_stop,), daemon=True).start()
     a.state.mcp = mcp_server.http_app()
     try:
-        async with a.state.mcp.router.lifespan_context(a.state.mcp):  # startet den MCP-Sitzungsverwalter
+        async with a.state.mcp.router.lifespan_context(a.state.mcp):  # starts the MCP session manager
             yield
     finally:
         a.state.db_retry_stop.set()
 
 
-app = FastAPI(title=PRODUKT, docs_url=None, redoc_url=None, lifespan=_lebenszyklus)
+app = FastAPI(title=PRODUCT, docs_url=None, redoc_url=None, lifespan=_lifecycle)
 
 
-class _McpWeiter:
-    """MCP unter /mcp. METR_MCP_NO_TOKEN=on: offen (Schutz ist die Netzgrenze, Host-Prüfung an). Sonst nur, wenn in den
-    Einstellungen eingeschaltet, und nur mit dem Zugangsschlüssel als Bearer-Token."""
+class _McpNext:
+    """MCP at /mcp. METR_MCP_NO_TOKEN=on: open (protection is the network boundary, host check on). Otherwise only when
+    enabled in the settings, and only with the access key as bearer token."""
     async def __call__(self, scope, receive, send):
         from starlette.responses import JSONResponse, PlainTextResponse
         mcp = getattr(app.state, "mcp", None)
-        if not konfig.mcp_erlaubt():   # per Umgebung ganz abgeschaltet (z. B. Option im Home-Assistant-Add-on)
-            await JSONResponse({"detail": T("mcp_gesperrt")}, status_code=404)(scope, receive, send)
+        if not config.mcp_allowed():   # disabled entirely via environment (e.g. option in the Home Assistant add-on)
+            await JSONResponse({"detail": T("mcp_blocked")}, status_code=404)(scope, receive, send)
             return
-        if mcp is None:  # App ohne Lifespan gestartet
-            await PlainTextResponse(T("mcp_nicht_bereit"), status_code=503)(scope, receive, send)
+        if mcp is None:  # app started without lifespan
+            await PlainTextResponse(T("mcp_not_ready"), status_code=503)(scope, receive, send)
             return
-        if not konfig.mcp_ohne_token():
-            kopf = dict(scope.get("headers") or []).get(b"authorization", b"").decode("latin-1")
-            token = kopf[7:].strip() if kopf[:7].lower() == "bearer " else ""
+        if not config.mcp_no_token():
+            header = dict(scope.get("headers") or []).get(b"authorization", b"").decode("latin-1")
+            token = header[7:].strip() if header[:7].lower() == "bearer " else ""
             import anyio.to_thread
-            if not await anyio.to_thread.run_sync(system.mcp_token_pruefen, token):
+            if not await anyio.to_thread.run_sync(system.mcp_check_token, token):
                 await JSONResponse({"detail": T("mcp_zu")}, status_code=401,
-                                   headers={"WWW-Authenticate": f'Bearer realm="{PRODUKT}"'})(scope, receive, send)
+                                   headers={"WWW-Authenticate": f'Bearer realm="{PRODUCT}"'})(scope, receive, send)
                 return
         await mcp(scope, receive, send)
 
 
-app.router.routes.append(Route("/mcp", _McpWeiter()))  # genau der Pfad /mcp, kein Catch-all
+app.router.routes.append(Route("/mcp", _McpNext()))  # exactly the path /mcp, no catch-all
 HOST = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.\-]{0,251}[A-Za-z0-9])?$")
-FELD = re.compile(r"^[A-Za-z0-9_.\-]{0,200}$")
+FIELD = re.compile(r"^[A-Za-z0-9_.\-]{0,200}$")
 
 
-def collector(pfad: str):
-    url = os.environ.get("METR_COLLECTOR_URL", "http://mqtt-statistik-collector:8096")
+def collector(path: str):
+    url = os.environ.get("METR_COLLECTOR_URL", "http://mqtt-statistics-collector:8096")
     try:
-        r = httpx.get(url + pfad, timeout=3)
+        r = httpx.get(url + path, timeout=3)
         return r.status_code, r.json()
     except (httpx.HTTPError, ValueError):
         return 503, None
 
 
 def conn():
-    return db.verbinden()
+    return db.connect()
 
 
 # ---------- Broker ----------
-class BrokerNeu(BaseModel):
+class BrokerNew(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     host: str
     port: int = Field(default=1883, ge=1, le=65535)
-    benutzer: str = Field(default="", max_length=200)
-    passwort: str | None = Field(default=None, max_length=500)
-    aktiv: bool = True
+    username: str = Field(default="", max_length=200)
+    password: str | None = Field(default=None, max_length=500)
+    active: bool = True
 
 
-class BrokerAen(BaseModel):
+class BrokerChange(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     host: str | None = None
     port: int | None = Field(default=None, ge=1, le=65535)
-    benutzer: str | None = Field(default=None, max_length=200)
-    passwort: str | None = Field(default=None, max_length=500)  # None: unverändert, "": entfernen
-    aktiv: bool | None = None
+    username: str | None = Field(default=None, max_length=200)
+    password: str | None = Field(default=None, max_length=500)  # None: unchanged, "": remove
+    active: bool | None = None
 
 
 def _broker(row, status=None) -> dict:
     s = (status or {}).get(str(row[0]), {})
-    typ = row[8] if len(row) > 8 else "mqtt"
-    d = {"id": row[0], "name": row[1], "host": row[2], "port": row[3], "benutzer": row[4],
-         "passwort_gesetzt": row[5] is not None, "aktiv": row[6], "erstellt": berlin(row[7]),
-         "status": s.get("status", "getrennt" if row[6] else "inaktiv"), "hinweis": s.get("hinweis", ""),
-         "status_seit": s.get("seit"), "letzte_nachricht": s.get("letzte_nachricht"),
-         "topics": s.get("topics", 0), "typ": typ}
-    if typ == "ha":     # Home Assistant: nie das Token, nur ob eines gesetzt ist (Supervisor: aus der Umgebung)
-        from ..collector.ha import ist_supervisor, zustaende_lesen
-        sup = ist_supervisor(row[2])
-        d.update({"url": row[2], "token_gesetzt": row[5] is not None or (sup and bool(os.environ.get("SUPERVISOR_TOKEN"))),
-                  "supervisor": sup, "zustaende": {k: int(v) for k, v in zustaende_lesen(row[14]).items()},
-                  "zustaende_eigen": bool(row[14])})
-    if typ == "http":   # HTTP-Eingang: nie den Schlüssel, nur ob einer gesetzt ist
-        d.update({"erlaubte_ips": list(row[9] or []), "direkt": row[10], "rate_pro_minute": row[11],
-                  "schluessel_gesetzt": bool(row[12]), "schluessel_erneuert": berlin(row[13]),
-                  "beispiel": eingang.beispiel(None)})
+    type = row[8] if len(row) > 8 else "mqtt"
+    d = {"id": row[0], "name": row[1], "host": row[2], "port": row[3], "username": row[4],
+         "password_set": row[5] is not None, "active": row[6], "created": berlin(row[7]),
+         "status": s.get("status", "disconnected" if row[6] else "inactive"), "hint": s.get("hint", ""),
+         "status_since": s.get("since"), "last_message": s.get("last_message"),
+         "topics": s.get("topics", 0), "type": type}
+    if type == "ha":     # Home Assistant: never the token, only whether one is set (Supervisor: from the environment)
+        from ..collector.ha import is_supervisor, read_states
+        sup = is_supervisor(row[2])
+        d.update({"url": row[2], "token_set": row[5] is not None or (sup and bool(os.environ.get("SUPERVISOR_TOKEN"))),
+                  "supervisor": sup, "states": {k: int(v) for k, v in read_states(row[14]).items()},
+                  "states_custom": bool(row[14])})
+    if type == "http":   # HTTP ingest: never the key, only whether one is set
+        d.update({"allowed_ips": list(row[9] or []), "direct": row[10], "rate_per_minute": row[11],
+                  "key_set": bool(row[12]), "key_renewed": berlin(row[13]),
+                  "example": ingest.example(None)})
     return d
 
 
-BROKER_SQL = ("SELECT id, name, host, port, benutzer, passwort_enc, aktiv, erstellt, typ, erlaubte_ips, direkt, rate_pro_minute, "
-              "schluessel_hash IS NOT NULL, schluessel_erneuert, ha_zustaende FROM broker")
+BROKER_SQL = ("SELECT id, name, host, port, username, password_enc, active, created, type, allowed_ips, direct, rate_per_minute, "
+              "key_hash IS NOT NULL, key_renewed, ha_states FROM broker")
 
 
-def _alle_status(c) -> dict:
-    """Status aus dem Collector (MQTT) und aus der Datenbank (HTTP-Eingang)."""
+def _all_status(c) -> dict:
+    """Status from the collector (MQTT) and from the database (HTTP ingest)."""
     out = dict((c or {}).get("brokers", {}))
     try:
         with conn() as k:
-            out.update(eingang.status_http(k))
+            out.update(ingest.status_http(k))
     except psycopg.Error:
         pass
     return out
 
 
-def _pruefe_host(h: str):
+def _check_host(h: str):
     if not HOST.match(h):
-        raise HTTPException(422, T("host_ungueltig"))
+        raise HTTPException(422, T("host_invalid"))
 
 
-def _verschluesseln(pw: str) -> bytes:
+def _encrypt(pw: str) -> bytes:
     try:
-        return geheim.verschluesseln(pw)
-    except geheim.SchluesselFehlt:
-        raise HTTPException(503, T("schluesseldatei"))
+        return secret.encrypt(pw)
+    except secret.KeyMissing:
+        raise HTTPException(503, T("key_file"))
 
 
 @app.get("/api/status")
@@ -191,439 +191,444 @@ def status():
             k.execute("SELECT 1")
         dbs = "ok"
     except psycopg.Error:
-        dbs = "fehler"
-    return {"app": "ok", "datenbank": dbs,
-            "datenbank_problem": T(_db_problem[0], **_db_problem[1]) if _db_problem else None, "collector": "ok" if c else "nicht erreichbar",
-            "schluessel_vorhanden": geheim.vorhanden(), "schluessel_modus_ok": geheim.modus_ok(),
-            "brokers": _alle_status(c),
-            # verworfen: Collector (Text, Fehler, Zähler-Ausreißer) plus Zähler-Ausreißer des HTTP-Eingangs
-            "verworfen": None if c is None else (c.get("verworfen") or 0) + eingang.verworfen,
-            "puffer": (c or {}).get("puffer")}
+        dbs = "error"
+    return {"app": "ok", "database": dbs,
+            "database_problem": T(_db_problem[0], **_db_problem[1]) if _db_problem else None, "collector": "ok" if c else "unreachable",
+            "key_present": secret.present(), "key_mode_ok": secret.mode_ok(),
+            "brokers": _all_status(c),
+            # discarded: collector (text, errors, counter outliers) plus counter outliers of the HTTP ingest
+            "discarded": None if c is None else (c.get("discarded") or 0) + ingest.discarded,
+            "buffer": (c or {}).get("buffer")}
 
 
 @app.get("/api/broker")
-def broker_liste():
+def broker_list():
     _, c = collector("/status")
     with conn() as k:
         rows = k.execute(BROKER_SQL + " ORDER BY id").fetchall()
-    st = _alle_status(c)
+    st = _all_status(c)
     return [_broker(r, st) for r in rows]
 
 
 @app.post("/api/broker", status_code=201)
-def broker_neu(b: BrokerNeu):
-    _pruefe_host(b.host)
-    enc = _verschluesseln(b.passwort) if b.passwort else None
+def broker_new(b: BrokerNew):
+    _check_host(b.host)
+    enc = _encrypt(b.password) if b.password else None
     with conn() as k:
         row = k.execute(
-            "INSERT INTO broker (name, host, port, benutzer, passwort_enc, aktiv) VALUES (%s,%s,%s,%s,%s,%s) "
-            "RETURNING id, name, host, port, benutzer, passwort_enc, aktiv, erstellt",
-            (b.name, b.host, b.port, b.benutzer, enc, b.aktiv)).fetchone()
-        db.ereignis(k, "broker_angelegt", b.name, row[0])
+            "INSERT INTO broker (name, host, port, username, password_enc, active) VALUES (%s,%s,%s,%s,%s,%s) "
+            "RETURNING id, name, host, port, username, password_enc, active, created",
+            (b.name, b.host, b.port, b.username, enc, b.active)).fetchone()
+        db.event(k, "broker_created", b.name, row[0])
     return _broker(row)
 
 
 @app.get("/api/broker/{bid}")
-def broker_holen(bid: int):
+def get_broker(bid: int):
     _, c = collector("/status")
     with conn() as k:
         row = k.execute(BROKER_SQL + " WHERE id=%s", (bid,)).fetchone()
     if not row:
-        raise HTTPException(404, T("broker_fehlt"))
-    return _broker(row, _alle_status(c))
+        raise HTTPException(404, T("broker_missing"))
+    return _broker(row, _all_status(c))
 
 
 @app.patch("/api/broker/{bid}")
-def broker_aendern(bid: int, b: BrokerAen):
-    felder, wert = [], []
-    for f in ("name", "host", "port", "benutzer", "aktiv"):
+def change_broker(bid: int, b: BrokerChange):
+    fields, value = [], []
+    for f in ("name", "host", "port", "username", "active"):
         v = getattr(b, f)
         if v is not None:
             if f == "host":
-                _pruefe_host(v)
-            felder.append(f"{f}=%s")
-            wert.append(v)
-    if not felder and b.passwort is None:
-        return broker_holen(bid)
-    # Lesen, Entscheiden und Schreiben in einer Transaktion: FOR UPDATE sperrt die Zeile, sonst könnte ein
-    # zweiter Aufruf zwischen Prüfung und UPDATE das Passwort oder das Ziel ändern.
+                _check_host(v)
+            fields.append(f"{f}=%s")
+            value.append(v)
+    if not fields and b.password is None:
+        return get_broker(bid)
+    # Read, decide and write in one transaction: FOR UPDATE locks the row, otherwise a second call
+    # between check and UPDATE could change the password or the target.
     with conn() as k, k.transaction():
-        alt = k.execute("SELECT host, port, passwort_enc, typ FROM broker WHERE id=%s FOR UPDATE", (bid,)).fetchone()
-        if not alt:
-            raise HTTPException(404, T("broker_fehlt"))
-        if alt[3] == "ha" and (b.host is not None or b.port is not None or b.benutzer is not None or b.passwort is not None):
-            raise HTTPException(422, T("ha_ueber_eigene_api"))
-        if alt[3] == "http" and (b.host is not None or b.port is not None or b.benutzer is not None or b.passwort is not None):
-            raise HTTPException(422, T("http_quelle_felder"))
-        verworfen = False
-        if b.passwort is not None:
-            felder.append("passwort_enc=%s")
-            wert.append(_verschluesseln(b.passwort) if b.passwort else None)
-        elif (b.host is not None and b.host != alt[0]) or (b.port is not None and b.port != alt[1]):
-            # Ziel ändert sich ohne neues Passwort: gespeichertes Passwort verwerfen, sonst ließe es sich an einen
-            # fremden Host umleiten. Gleiche Werte lassen es unangetastet.
-            felder.append("passwort_enc=%s")
-            wert.append(None)
-            verworfen = alt[2] is not None
-        row = k.execute(f"UPDATE broker SET {', '.join(felder)}, geaendert=now() WHERE id=%s "
-                        "RETURNING id, name, host, port, benutzer, passwort_enc, aktiv, erstellt", (*wert, bid)).fetchone()
-        db.ereignis(k, "broker_geaendert", row[1], bid)
-    # Hinweis für die Oberfläche: das Passwort wurde wegen Zieländerung entfernt (nicht stillschweigend)
-    return {**broker_holen(bid), "passwort_verworfen": verworfen}
+        previous = k.execute("SELECT host, port, password_enc, type FROM broker WHERE id=%s FOR UPDATE", (bid,)).fetchone()
+        if not previous:
+            raise HTTPException(404, T("broker_missing"))
+        if previous[3] == "ha" and (b.host is not None or b.port is not None or b.username is not None or b.password is not None):
+            raise HTTPException(422, T("ha_via_custom_api"))
+        if previous[3] == "http" and (b.host is not None or b.port is not None or b.username is not None or b.password is not None):
+            raise HTTPException(422, T("http_source_fields"))
+        discarded = False
+        if b.password is not None:
+            fields.append("password_enc=%s")
+            value.append(_encrypt(b.password) if b.password else None)
+        elif (b.host is not None and b.host != previous[0]) or (b.port is not None and b.port != previous[1]):
+            # Target changes without a new password: discard the stored password, otherwise it could be redirected
+            # to a foreign host. Identical values leave it untouched.
+            fields.append("password_enc=%s")
+            value.append(None)
+            discarded = previous[2] is not None
+        row = k.execute(f"UPDATE broker SET {', '.join(fields)}, updated=now() WHERE id=%s "
+                        "RETURNING id, name, host, port, username, password_enc, active, created", (*value, bid)).fetchone()
+        db.event(k, "broker_changed", row[1], bid)
+    # Note for the UI: the password was removed because the target changed (not silently)
+    return {**get_broker(bid), "password_discarded": discarded}
 
 
 @app.delete("/api/broker/{bid}", status_code=204)
-def broker_loeschen(bid: int):
+def delete_broker(bid: int):
     with conn() as k:
         row = k.execute("SELECT name FROM broker WHERE id=%s", (bid,)).fetchone()
         if not row:
-            raise HTTPException(404, T("broker_fehlt"))
-        k.execute("DELETE FROM messwert WHERE reihe_id IN (SELECT id FROM reihe WHERE broker_id=%s)", (bid,))
+            raise HTTPException(404, T("broker_missing"))
+        k.execute("DELETE FROM reading WHERE series_id IN (SELECT id FROM series WHERE broker_id=%s)", (bid,))
         k.execute("DELETE FROM broker WHERE id=%s", (bid,))
-        db.ereignis(k, "broker_geloescht", row[0], None)
+        db.event(k, "broker_deleted", row[0], None)
 
 
-@app.get("/api/broker/{bid}/baum")
-def baum(bid: int, praefix: str = Query("", max_length=500)):
+@app.get("/api/broker/{bid}/tree")
+def tree(bid: int, prefix: str = Query("", max_length=500)):
     with conn() as k:
-        t = k.execute("SELECT typ FROM broker WHERE id=%s", (bid,)).fetchone()
-        if t and t[0] == "http":   # HTTP-Eingang: gesendete Namen aus der Datenbank
-            return {"topics": eingang.baum(k, bid, praefix)}
-    code, d = collector(f"/baum/{bid}?" + urlencode({"praefix": praefix}))
+        t = k.execute("SELECT type FROM broker WHERE id=%s", (bid,)).fetchone()
+        if t and t[0] == "http":   # HTTP ingest: names that were sent, from the database
+            return {"topics": ingest.tree(k, bid, prefix)}
+    code, d = collector(f"/tree/{bid}?" + urlencode({"prefix": prefix}))
     if d is None:
-        raise HTTPException(503, T("collector_weg"))
+        raise HTTPException(503, T("collector_gone"))
     if code != 200:
-        raise HTTPException(code, d.get("fehler", T("fehler_allg")))
+        raise HTTPException(code, d.get("error", T("error_general")))
     return d
 
 
-# ---------- Auswahl ----------
-class AuswahlNeu(BaseModel):
+# ---------- Selections ----------
+class SelectionNew(BaseModel):
     broker_id: int
-    muster: str = Field(min_length=1, max_length=500)
-    feld: str = ""
-    typ: Literal["auto", "zahl", "zustand"] = "auto"
-    art: Literal["momentwert", "zaehler"] = "momentwert"
+    pattern: str = Field(min_length=1, max_length=500)
+    field: str = ""
+    type: Literal["auto", "number", "state"] = "auto"
+    kind: Literal["gauge", "counter"] = "gauge"
 
 
-def _muster_gueltig(m: str) -> bool:
-    teile = m.split("/")
-    for i, t in enumerate(teile):
-        if "#" in t and (t != "#" or i != len(teile) - 1):
+def _pattern_valid(m: str) -> bool:
+    parts = m.split("/")
+    for i, t in enumerate(parts):
+        if "#" in t and (t != "#" or i != len(parts) - 1):
             return False
         if "+" in t and t != "+":
             return False
     return "\x00" not in m and not m.startswith("$")
 
 
-@app.get("/api/auswahl")
-def auswahl_liste(broker_id: int | None = None):
+@app.get("/api/selection")
+def selection_list(broker_id: int | None = None):
     with conn() as k:
-        rows = k.execute("SELECT id, broker_id, muster, feld, typ, art, aktiv, angelegt_von, zweck FROM auswahl "
+        rows = k.execute("SELECT id, broker_id, pattern, field, type, kind, active, created_by, purpose FROM selection "
                          "WHERE (%s::int IS NULL OR broker_id=%s) ORDER BY id", (broker_id, broker_id)).fetchall()
-    return [dict(zip(("id", "broker_id", "muster", "feld", "typ", "art", "aktiv", "angelegt_von", "zweck"), r)) for r in rows]
+    return [dict(zip(("id", "broker_id", "pattern", "field", "type", "kind", "active", "created_by", "purpose"), r)) for r in rows]
 
 
-@app.post("/api/auswahl", status_code=201)
-def auswahl_neu(a: AuswahlNeu):
-    if not _muster_gueltig(a.muster):
-        raise HTTPException(422, T("muster_ungueltig"))
-    if not FELD.match(a.feld):
-        raise HTTPException(422, T("json_feld_ungueltig"))
+@app.post("/api/selection", status_code=201)
+def selection_new(a: SelectionNew):
+    if not _pattern_valid(a.pattern):
+        raise HTTPException(422, T("pattern_invalid"))
+    if not FIELD.match(a.field):
+        raise HTTPException(422, T("json_field_invalid"))
     with conn() as k:
         if not k.execute("SELECT 1 FROM broker WHERE id=%s", (a.broker_id,)).fetchone():
-            raise HTTPException(404, T("broker_fehlt"))
+            raise HTTPException(404, T("broker_missing"))
         try:
-            aid = k.execute("INSERT INTO auswahl (broker_id, muster, feld, typ, art) VALUES (%s,%s,%s,%s,%s) RETURNING id",
-                            (a.broker_id, a.muster, a.feld, a.typ, a.art)).fetchone()[0]
+            aid = k.execute("INSERT INTO selection (broker_id, pattern, field, type, kind) VALUES (%s,%s,%s,%s,%s) RETURNING id",
+                            (a.broker_id, a.pattern, a.field, a.type, a.kind)).fetchone()[0]
         except psycopg.errors.UniqueViolation:
-            raise HTTPException(409, T("auswahl_doppelt"))
-        reihe_id = None
-        if not w.ist_muster(a.muster):   # einzelnes Topic: Reihe entsteht sofort
-            name = f"{a.muster} · {a.feld}" if a.feld else a.muster
-            reihe_id = k.execute(
-                "INSERT INTO reihe (broker_id, auswahl_id, topic, feld, typ, art, name) VALUES (%s,%s,%s,%s,%s,%s,%s) "
-                "ON CONFLICT (broker_id, topic, feld) DO UPDATE SET auswahl_id = EXCLUDED.auswahl_id "
-                "RETURNING id", (a.broker_id, aid, a.muster, a.feld, a.typ, a.art, name)).fetchone()[0]
-    return {"id": aid, **a.model_dump(), "aktiv": True, "reihe_id": reihe_id}
+            raise HTTPException(409, T("selection_duplicate"))
+        series_id = None
+        if not w.is_pattern(a.pattern):   # single topic: the series is created immediately
+            name = f"{a.pattern} · {a.field}" if a.field else a.pattern
+            series_id = k.execute(
+                "INSERT INTO series (broker_id, selection_id, topic, field, type, kind, name) VALUES (%s,%s,%s,%s,%s,%s,%s) "
+                "ON CONFLICT (broker_id, topic, field) DO UPDATE SET selection_id = EXCLUDED.selection_id "
+                "RETURNING id", (a.broker_id, aid, a.pattern, a.field, a.type, a.kind, name)).fetchone()[0]
+    return {"id": aid, **a.model_dump(), "active": True, "series_id": series_id}
 
 
-class AuswahlAen(BaseModel):
-    aktiv: bool
+class SelectionChange(BaseModel):
+    active: bool
 
 
-@app.patch("/api/auswahl/{aid}")
-def auswahl_aendern(aid: int, a: AuswahlAen):
-    """Pausiert oder setzt die Aufzeichnung fort (gilt für alle Reihen dieser Auswahl)."""
+@app.patch("/api/selection/{aid}")
+def change_selection(aid: int, a: SelectionChange):
+    """Pauses or resumes the recording (applies to all series of this selection)."""
     with conn() as k:
-        if k.execute("UPDATE auswahl SET aktiv=%s WHERE id=%s RETURNING id", (a.aktiv, aid)).fetchone() is None:
-            raise HTTPException(404, T("auswahl_fehlt"))
-    return {"id": aid, "aktiv": a.aktiv}
+        if k.execute("UPDATE selection SET active=%s WHERE id=%s RETURNING id", (a.active, aid)).fetchone() is None:
+            raise HTTPException(404, T("selection_missing"))
+    return {"id": aid, "active": a.active}
 
 
-@app.delete("/api/auswahl/{aid}", status_code=204)
-def auswahl_loeschen(aid: int):
-    """Beendet die Aufzeichnung; bereits gespeicherte Reihen und Werte bleiben."""
+@app.delete("/api/selection/{aid}", status_code=204)
+def delete_selection(aid: int):
+    """Ends the recording; series and values already stored remain."""
     with conn() as k:
-        if k.execute("DELETE FROM auswahl WHERE id=%s RETURNING id", (aid,)).fetchone() is None:
-            raise HTTPException(404, T("auswahl_fehlt"))
+        if k.execute("DELETE FROM selection WHERE id=%s RETURNING id", (aid,)).fetchone() is None:
+            raise HTTPException(404, T("selection_missing"))
 
 
-# ---------- Reihen ----------
-REIHE_SQL = ("SELECT r.id, r.broker_id, r.topic, r.feld, r.typ, r.art, r.name, r.einheit, r.beschreibung, r.raum, r.tags, "
-             "r.erstellt, (SELECT max(zeit) FROM messwert m WHERE m.reihe_id=r.id), r.auswahl_id, r.meta_quelle, r.meta_auto, "
-             "r.angelegt_von, r.zweck, r.meta_agent, r.farbe, r.max_sprung, r.richtung, r.preis_art, r.preis_fest, r.preis_reihe, "
-             "r.preis_einheit, r.meta_manuell FROM reihe r")
+# ---------- Series ----------
+SERIES_SQL = ("SELECT r.id, r.broker_id, r.topic, r.field, r.type, r.kind, r.name, r.unit, r.description, r.room, r.tags, "
+             "r.created, (SELECT max(time) FROM reading m WHERE m.series_id=r.id), r.selection_id, r.meta_source, r.meta_auto, "
+             "r.created_by, r.purpose, r.meta_agent, r.color, r.max_jump, r.direction, r.price_kind, r.price_fixed, r.price_series, "
+             "r.price_unit, r.meta_manual FROM series r")
 
 
-def _auswahl_zu(k) -> dict[int, list[tuple]]:
-    """Auswahlen je Broker; eine Reihe wird von jeder erfasst, deren Muster und Feld passen (Einzel-Auswahl und Muster können zugleich gelten)."""
+def _selection_to(k) -> dict[int, list[tuple]]:
+    """Selections per broker; a series is captured by every selection whose pattern and field match (a single selection and a pattern can apply at once)."""
     out: dict[int, list[tuple]] = {}
-    for a in k.execute("SELECT id, broker_id, muster, feld, aktiv FROM auswahl ORDER BY id"):
+    for a in k.execute("SELECT id, broker_id, pattern, field, active FROM selection ORDER BY id"):
         out.setdefault(a[1], []).append(a)
     return out
 
 
-def _reihe(r, auswahl: dict[int, list[tuple]]) -> dict:
-    treffer = [a for a in auswahl.get(r[1], ()) if a[3] == r[3] and w.passt(a[2], r[2])]
-    einzel = [a for a in treffer if not w.ist_muster(a[2])]
-    erste = (einzel or treffer or [None])[0]
-    return {"id": r[0], "broker_id": r[1], "topic": r[2], "feld": r[3], "typ": r[4], "art": r[5], "name": r[6],
-            "einheit": r[7], "beschreibung": r[8], "raum": r[9], "tags": r[10], "erstellt": berlin(r[11]),
-            "letzter_wert_zeit": berlin(r[12]),
-            # meta_auto: Felder, die automatisch vorbelegt sind (Vorschlag); eine Nutzer-Änderung nimmt das Feld heraus.
-            "meta_quelle": r[14], "meta_auto": r[15],
-            # Kennzeichnung: nutzer oder agent/<name>, dazu der Zweck; meta_agent: von einem Agenten gesetzte Felder.
-            "angelegt_von": r[16], "zweck": r[17], "meta_agent": r[18], "farbe": r[19], "max_sprung": r[20],
-            # Verbrauch und Kosten (app/kosten.py): richtung bezug/erzeugung, Preis ohne, fest (Euro je Einheit) oder aus einer Preisreihe (ct oder eur je Einheit)
-            "richtung": r[21], "preis_art": r[22], "preis_fest": r[23], "preis_reihe": r[24], "preis_einheit": r[25], "meta_manuell": r[26],
-            # beendet: keine Auswahl erfasst die Reihe mehr, Werte bleiben; pausiert: alle erfassenden Auswahlen sind ausgeschaltet.
-            # auswahl_id/auswahl_muster: die Einzel-Auswahl, sonst das erste Muster; auswahl_mehrere: noch eine weitere erfasst sie.
-            "auswahl_id": erste[0] if erste else None, "auswahl_muster": erste[2] if erste else None,
-            "auswahl_mehrere": len(treffer) > 1, "beendet": not treffer, "pausiert": bool(treffer) and not any(a[4] for a in treffer)}
+def _series(r, selection: dict[int, list[tuple]]) -> dict:
+    hit = [a for a in selection.get(r[1], ()) if a[3] == r[3] and w.matches(a[2], r[2])]
+    single = [a for a in hit if not w.is_pattern(a[2])]
+    first = (single or hit or [None])[0]
+    return {"id": r[0], "broker_id": r[1], "topic": r[2], "field": r[3], "type": r[4], "kind": r[5], "name": r[6],
+            "unit": r[7], "description": r[8], "room": r[9], "tags": r[10], "created": berlin(r[11]),
+            "last_value_time": berlin(r[12]),
+            # meta_auto: fields that are prefilled automatically (suggestion); a user change removes the field.
+            "meta_source": r[14], "meta_auto": r[15],
+            # Label: user or agent/<name>, plus the purpose; meta_agent: fields set by an agent.
+            "created_by": r[16], "purpose": r[17], "meta_agent": r[18], "color": r[19], "max_jump": r[20],
+            # Consumption and cost (app/cost.py): direction consumption/generation, price none, fixed (euro per unit) or from a price series (ct or eur per unit)
+            "direction": r[21], "price_kind": r[22], "price_fixed": r[23], "price_series": r[24], "price_unit": r[25], "meta_manual": r[26],
+            # ended: no selection captures the series any more, values remain; paused: all capturing selections are off.
+            # selection_id/selection_pattern: the single selection, otherwise the first pattern; selection_multiple: one more selection captures it.
+            "selection_id": first[0] if first else None, "selection_pattern": first[2] if first else None,
+            "selection_multiple": len(hit) > 1, "ended": not hit, "paused": bool(hit) and not any(a[4] for a in hit)}
 
 
-class ReiheAen(BaseModel):
+class SeriesChange(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
-    einheit: str | None = Field(default=None, max_length=40)
-    beschreibung: str | None = Field(default=None, max_length=2000)
-    raum: str | None = Field(default=None, max_length=200)
+    unit: str | None = Field(default=None, max_length=40)
+    description: str | None = Field(default=None, max_length=2000)
+    room: str | None = Field(default=None, max_length=200)
     tags: list[str] | None = Field(default=None, max_length=30)
-    art: Literal["momentwert", "zaehler"] | None = None
-    # Linienfarbe aus der Palette (Name oder Hex); "auto" setzt zurück auf die Reihenfolge im Diagramm
-    farbe: str | None = Field(default=None, max_length=20)
-    # Zähler: größter erlaubter Sprung je Wert (größere Sprünge gelten bis zur Bestätigung als Ausreißer); 0 = aus
-    max_sprung: float | None = Field(default=None, ge=0, le=1e15)
-    # Verbrauch und Kosten: Richtung (bezug = Kosten, erzeugung = Ertrag) und Preis eines Zählers. Währung immer Euro.
-    richtung: Literal["bezug", "erzeugung"] | None = None
-    preis_art: Literal["ohne", "fest", "reihe"] | None = None
-    preis_fest: float | None = Field(default=None, ge=0, le=1000)      # Euro je Einheit des Zählers
-    preis_reihe: int | None = Field(default=None, ge=1)                # Reihe mit dem Preis je Stunde
-    preis_einheit: Literal["ct", "eur"] | None = None                  # Werte der Preisreihe in Cent oder Euro je Einheit
+    kind: Literal["gauge", "counter"] | None = None
+    # Line color from the palette (name or hex); "auto" resets to the order in the chart
+    color: str | None = Field(default=None, max_length=20)
+    # Counter: largest allowed jump per value (larger jumps count as outliers until confirmed); 0 = off
+    max_jump: float | None = Field(default=None, ge=0, le=1e15)
+    # Consumption and cost: direction (consumption = cost, generation = revenue) and price of a counter. Currency is always euro.
+    direction: Literal["consumption", "generation"] | None = None
+    price_kind: Literal["none", "fixed", "series"] | None = None
+    price_fixed: float | None = Field(default=None, ge=0, le=1000)      # euro per unit of the counter
+    price_series: int | None = Field(default=None, ge=1)                # series holding the price per hour
+    price_unit: Literal["ct", "eur"] | None = None                  # values of the price series in cents or euro per unit
 
 
-@app.get("/api/reihen")
-def reihen_liste(broker_id: int | None = None):
+@app.get("/api/series")
+def series_list(broker_id: int | None = None):
     with conn() as k:
-        rows = k.execute(REIHE_SQL + " WHERE (%s::int IS NULL OR r.broker_id=%s) ORDER BY r.id", (broker_id, broker_id)).fetchall()
-        auswahl = _auswahl_zu(k)
-    return [_reihe(r, auswahl) for r in rows]
+        rows = k.execute(SERIES_SQL + " WHERE (%s::int IS NULL OR r.broker_id=%s) ORDER BY r.id", (broker_id, broker_id)).fetchall()
+        selection = _selection_to(k)
+    return [_series(r, selection) for r in rows]
 
 
-@app.get("/api/reihen/{rid}")
-def reihe_holen(rid: int):
+@app.get("/api/series/{rid}")
+def get_series(rid: int):
     with conn() as k:
-        r = k.execute(REIHE_SQL + " WHERE r.id=%s", (rid,)).fetchone()
-        auswahl = _auswahl_zu(k)
+        r = k.execute(SERIES_SQL + " WHERE r.id=%s", (rid,)).fetchone()
+        selection = _selection_to(k)
     if not r:
-        raise HTTPException(404, T("reihe_fehlt"))
-    return _reihe(r, auswahl)
+        raise HTTPException(404, T("series_missing"))
+    return _series(r, selection)
 
 
-@app.patch("/api/reihen/{rid}")
-def reihe_aendern(rid: int, a: ReiheAen, warten: bool = False):
-    """Metadaten, Linienfarbe, Art, Richtung und Preis. Ein Wechsel der Art rechnet die Zuwächse der vorhandenen Rohwerte
-    neu (Zähler: wie im Collector, mit Rücksetzung und Ausreißern; Momentwert: ohne) und frischt die Kennzahlen auf, im
-    Hintergrund (warten=true: erst danach antworten)."""
-    from .. import kosten
-    teile, wert = [], []
-    for f in ("name", "einheit", "beschreibung", "raum", "tags", "art", "richtung", "preis_art", "preis_einheit"):
+@app.patch("/api/series/{rid}")
+def change_series(rid: int, a: SeriesChange, wait: bool = False):
+    """Metadata, line color, kind, direction and price. Changing the kind recomputes the increments of the existing raw
+    values (counter: as in the collector, with reset and outliers; gauge: without) and refreshes the metrics, in the
+    background (wait=true: respond only afterwards)."""
+    from .. import cost
+    parts, value = [], []
+    for f in ("name", "unit", "description", "room", "tags", "kind", "direction", "price_kind", "price_unit"):
         v = getattr(a, f)
         if v is not None:
-            teile.append(f"{f}=%s")
-            wert.append(v)
-    farbe = None
-    if a.farbe is not None:
+            parts.append(f"{f}=%s")
+            value.append(v)
+    color = None
+    if a.color is not None:
         try:
-            farbe = farben.farbe_lesen(a.farbe)
+            color = colors.read_color(a.color)
         except ValueError as e:
             raise HTTPException(422, str(e))
-        teile.append("farbe=%s")
-        wert.append(farbe)
-    if a.max_sprung is not None:
-        teile.append("max_sprung=%s")
-        wert.append(a.max_sprung or None)
-    if a.preis_fest is not None:
-        teile.append("preis_fest=%s")
-        wert.append(a.preis_fest)
-    if a.preis_reihe is not None:
-        teile.append("preis_reihe=%s")
-        wert.append(a.preis_reihe)
-    art_neu = False
-    if teile:
+        parts.append("color=%s")
+        value.append(color)
+    if a.max_jump is not None:
+        parts.append("max_jump=%s")
+        value.append(a.max_jump or None)
+    if a.price_fixed is not None:
+        parts.append("price_fixed=%s")
+        value.append(a.price_fixed)
+    if a.price_series is not None:
+        parts.append("price_series=%s")
+        value.append(a.price_series)
+    kind_new = False
+    if parts:
         with conn() as k, k.transaction():
-            alt = k.execute("SELECT name, einheit, beschreibung, raum, tags, meta_auto, meta_manuell, meta_agent, farbe, art, "
-                            "preis_art, preis_fest, preis_reihe FROM reihe WHERE id=%s FOR UPDATE", (rid,)).fetchone()
-            if alt is None:
-                raise HTTPException(404, T("reihe_fehlt"))
-            art = a.art or alt[9]
-            # Momentwert ohne ausdrücklichen Preis: der Preis entfällt (unten); geprüft wird nur, was der Aufruf am Preis ändert
-            preis_art = a.preis_art or ("ohne" if art != "zaehler" else alt[10])
-            preis_geaendert = any(x is not None for x in (a.preis_art, a.preis_fest, a.preis_reihe))
-            if preis_geaendert and preis_art != "ohne" and art != "zaehler":
-                raise HTTPException(422, T("preis_nur_zaehler"))
-            if preis_geaendert and preis_art == "fest" and (a.preis_fest if a.preis_fest is not None else alt[11]) is None:
-                raise HTTPException(422, T("preis_fest"))
-            if preis_geaendert and preis_art == "reihe":
-                pr = a.preis_reihe if a.preis_reihe is not None else alt[12]
+            previous = k.execute("SELECT name, unit, description, room, tags, meta_auto, meta_manual, meta_agent, color, kind, "
+                            "price_kind, price_fixed, price_series FROM series WHERE id=%s FOR UPDATE", (rid,)).fetchone()
+            if previous is None:
+                raise HTTPException(404, T("series_missing"))
+            kind = a.kind or previous[9]
+            # Gauge without an explicit price: the price is dropped (below); only what the call changes about the price is checked
+            price_kind = a.price_kind or ("none" if kind != "counter" else previous[10])
+            price_updated = any(x is not None for x in (a.price_kind, a.price_fixed, a.price_series))
+            if price_updated and price_kind != "none" and kind != "counter":
+                raise HTTPException(422, T("price_only_counter"))
+            if price_updated and price_kind == "fixed" and (a.price_fixed if a.price_fixed is not None else previous[11]) is None:
+                raise HTTPException(422, T("price_fixed"))
+            if price_updated and price_kind == "series":
+                pr = a.price_series if a.price_series is not None else previous[12]
                 if pr is None:
-                    raise HTTPException(422, T("preis_reihe_waehlen"))
+                    raise HTTPException(422, T("price_series_choose"))
                 if pr == rid:
-                    raise HTTPException(422, T("preis_reihe_selbst"))
-                p = k.execute("SELECT art FROM reihe WHERE id=%s", (pr,)).fetchone()
+                    raise HTTPException(422, T("price_series_self"))
+                p = k.execute("SELECT kind FROM series WHERE id=%s", (pr,)).fetchone()
                 if p is None:
-                    raise HTTPException(422, T("preis_reihe_fehlt", pr=pr))
-                if p[0] == "zaehler":
-                    raise HTTPException(422, T("preis_reihe_momentwert"))
-            # Eine Nutzer-Änderung hat Vorrang: das Feld ist danach weder "automatisch" noch "vom Agenten" und wird nie wieder überschrieben.
-            geaendert = [f for f, o in zip(("name", "einheit", "beschreibung", "raum", "tags"), alt[:5]) if getattr(a, f) is not None and getattr(a, f) != o]
-            if a.farbe is not None and farbe != alt[8]:
-                geaendert.append("farbe")
-            if a.art is not None and a.art != alt[9]:
-                geaendert.append("art")
-                art_neu = True
-            auto = [f for f in alt[5] if f not in geaendert]
-            manuell = set(alt[6]) | set(geaendert)
-            if a.farbe is not None and farbe is None:
-                manuell.discard("farbe")   # zurück auf automatisch: die Farbe gehört wieder niemandem
-            manuell = sorted(manuell)
-            agent = [f for f in alt[7] if f not in geaendert]
-            k.execute(f"UPDATE reihe SET {', '.join(teile)}, meta_auto=%s, meta_manuell=%s, meta_agent=%s, "
-                      "meta_quelle = CASE WHEN cardinality(%s::text[]) = 0 THEN '' ELSE meta_quelle END WHERE id=%s",
-                      (*wert, auto, manuell, agent, auto, rid))
-            if a.art == "momentwert":   # kein Zähler mehr: Preis entfällt (sonst rechnete die Auswertung mit einem Momentwert)
-                k.execute("UPDATE reihe SET preis_art='ohne' WHERE id=%s", (rid,))
-    if art_neu:
-        kosten.art_geaendert(rid, db.verbinden, warten=warten)
-    return reihe_holen(rid)
+                    raise HTTPException(422, T("price_series_missing", pr=pr))
+                if p[0] == "counter":
+                    raise HTTPException(422, T("price_series_gauge"))
+            # A user change takes precedence: the field is then neither "automatic" nor "by the agent" and is never overwritten again.
+            updated = [f for f, o in zip(("name", "unit", "description", "room", "tags"), previous[:5]) if getattr(a, f) is not None and getattr(a, f) != o]
+            if a.color is not None and color != previous[8]:
+                updated.append("color")
+            if a.kind is not None and a.kind != previous[9]:
+                updated.append("kind")
+                kind_new = True
+            auto = [f for f in previous[5] if f not in updated]
+            manual = set(previous[6]) | set(updated)
+            if a.color is not None and color is None:
+                manual.discard("color")   # back to automatic: the color belongs to nobody again
+            manual = sorted(manual)
+            agent = [f for f in previous[7] if f not in updated]
+            k.execute(f"UPDATE series SET {', '.join(parts)}, meta_auto=%s, meta_manual=%s, meta_agent=%s, "
+                      "meta_source = CASE WHEN cardinality(%s::text[]) = 0 THEN '' ELSE meta_source END WHERE id=%s",
+                      (*value, auto, manual, agent, auto, rid))
+            if a.kind == "gauge":   # no longer a counter: price is dropped (otherwise the evaluation would compute with a gauge)
+                k.execute("UPDATE series SET price_kind='none' WHERE id=%s", (rid,))
+    if kind_new:
+        cost.kind_changed(rid, db.connect, wait=wait)
+    return get_series(rid)
 
 
-@app.delete("/api/reihen/{rid}", status_code=204)
-def reihe_loeschen(rid: int):
+@app.delete("/api/series/{rid}", status_code=204)
+def remove_series(rid: int):
     with conn() as k:
-        k.execute("DELETE FROM messwert WHERE reihe_id=%s", (rid,))
-        if k.execute("DELETE FROM reihe WHERE id=%s RETURNING id", (rid,)).fetchone() is None:
-            raise HTTPException(404, T("reihe_fehlt"))
+        k.execute("DELETE FROM reading WHERE series_id=%s", (rid,))
+        if k.execute("DELETE FROM series WHERE id=%s RETURNING id", (rid,)).fetchone() is None:
+            raise HTTPException(404, T("series_missing"))
 
 
-@app.get("/api/reihen/{rid}/werte")
-def werte(rid: int, von: datetime | None = None, bis: datetime | None = None,
-          ebene: Literal["roh", "stunde", "tag"] = "roh", limit: int = Query(5000, ge=1, le=100000),
-          punkte: int | None = Query(None, ge=10, le=20000)):
-    """Roh oder als Kennzahl je Stunde/Tag. Zeiten ohne Versatz gelten als Berliner Zeit.
-    `punkte` (nur roh, mit von und bis): höchstens so viele Werte über den ganzen Zeitraum, je Zeitfenster das
-    zeitgewichtete Mittel (der letzte Wert gilt bis zum nächsten), bei Zuständen der letzte Wert. Damit füllt eine Reihe
-    mit Sekundentakt nicht das Limit mit den ältesten Werten. Kennzahlen: mittel zeitgewichtet, mittel_werte
-    arithmetisch (jeder Rohwert zählt gleich)."""
-    from ..auswertung import verdichten
-    from ..zeit import BERLIN
-    von = von.replace(tzinfo=BERLIN) if von and von.tzinfo is None else von
-    bis = bis.replace(tzinfo=BERLIN) if bis and bis.tzinfo is None else bis
+@app.get("/api/series/{rid}/values")
+def values(rid: int, start: datetime | None = None, end: datetime | None = None,
+          level: Literal["raw", "hour", "day"] = "raw", limit: int = Query(5000, ge=1, le=100000),
+          points: int | None = Query(None, ge=10, le=20000)):
+    """Raw, or as a metric per hour/day. Times without an offset count as Berlin time.
+    `points` (raw only, with start and end): at most that many values over the whole period, per time window the
+    time-weighted mean (the last value holds until the next), for states the last value. This keeps a series
+    with a one-second cadence from filling the limit with the oldest values. Metrics: mean time-weighted, mean_raw
+    arithmetic (every raw value counts equally)."""
+    from ..analysis import condense
+    from ..timeutil import BERLIN
+    start = start.replace(tzinfo=BERLIN) if start and start.tzinfo is None else start
+    end = end.replace(tzinfo=BERLIN) if end and end.tzinfo is None else end
     with conn() as k:
-        if not k.execute("SELECT 1 FROM reihe WHERE id=%s", (rid,)).fetchone():
-            raise HTTPException(404, T("reihe_fehlt"))
-        if ebene == "roh" and punkte is not None:
-            if von is None or bis is None or bis <= von:
-                raise HTTPException(422, T("punkte_von_bis"))
-            breite = max((bis - von) / punkte, timedelta(seconds=1))
-            zustand = k.execute("SELECT typ FROM reihe WHERE id=%s", (rid,)).fetchone()[0] == "zustand"
-            rows = verdichten(k, rid, von, bis, breite, zustand=zustand)
-            return [{"zeit": berlin(r[0]), "wert": r[1], "delta": None} for r in rows]
-        if ebene == "roh":
-            rows = k.execute("SELECT zeit, wert, delta FROM messwert WHERE reihe_id=%s AND (%s::timestamptz IS NULL OR zeit>=%s) "
-                             "AND (%s::timestamptz IS NULL OR zeit<%s) ORDER BY zeit LIMIT %s",
-                             (rid, von, von, bis, bis, limit)).fetchall()
-            return [{"zeit": berlin(z), "wert": v, "delta": d} for z, v, d in rows]
-        tab = "kennzahl_stunde" if ebene == "stunde" else "kennzahl_tag"
-        rows = k.execute(f"SELECT bucket, minimum, maximum, mittel, anzahl, verbrauch, mittel_werte FROM {tab} WHERE reihe_id=%s "
+        if not k.execute("SELECT 1 FROM series WHERE id=%s", (rid,)).fetchone():
+            raise HTTPException(404, T("series_missing"))
+        if level == "raw" and points is not None:
+            if start is None or end is None or end <= start:
+                raise HTTPException(422, T("points_start_end"))
+            width = max((end - start) / points, timedelta(seconds=1))
+            state = k.execute("SELECT type FROM series WHERE id=%s", (rid,)).fetchone()[0] == "state"
+            rows = condense(k, rid, start, end, width, state=state)
+            return [{"time": berlin(r[0]), "value": r[1], "delta": None} for r in rows]
+        if level == "raw":
+            rows = k.execute("SELECT time, value, delta FROM reading WHERE series_id=%s AND (%s::timestamptz IS NULL OR time>=%s) "
+                             "AND (%s::timestamptz IS NULL OR time<%s) ORDER BY time LIMIT %s",
+                             (rid, start, start, end, end, limit)).fetchall()
+            return [{"time": berlin(z), "value": v, "delta": d} for z, v, d in rows]
+        tab = "metrics_hourly" if level == "hour" else "metrics_daily"
+        rows = k.execute(f"SELECT bucket, minimum, maximum, mean, count, consumption, mean_raw FROM {tab} WHERE series_id=%s "
                          "AND (%s::timestamptz IS NULL OR bucket>=%s) AND (%s::timestamptz IS NULL OR bucket<%s) "
-                         "ORDER BY bucket LIMIT %s", (rid, von, von, bis, bis, limit)).fetchall()
-        return [{"zeit": berlin(b), "minimum": a, "maximum": m, "mittel": mi, "anzahl": n, "verbrauch": v, "mittel_werte": mw}
+                         "ORDER BY bucket LIMIT %s", (rid, start, start, end, end, limit)).fetchall()
+        return [{"time": berlin(b), "minimum": a, "maximum": m, "mean": mi, "count": n, "consumption": v, "mean_raw": mw}
                 for b, a, m, mi, n, v, mw in rows]
 
 
-WERTE_REIHEN_MAX = 100
+VALUES_SERIES_MAX = 100
 
 
-@app.get("/api/werte")
-def werte_mehrere(reihen: str = Query(min_length=1, max_length=800), von: datetime | None = None, bis: datetime | None = None,
-                  ebene: Literal["stunde", "tag"] = "tag"):
-    """Stunden- oder Tageskennzahlen mehrerer Reihen in einer Abfrage (Diagramme über lange Zeiträume).
-    Antwort je Reihe: Zeilen [Abschnittsbeginn, mittel, minimum, maximum]; mittel zeitgewichtet (bei Zuständen Anteil „ein“).
-    Zeiten in der Zeitzone der Installation; Zeiten ohne Versatz gelten als solche. Unbekannte Reihen fehlen in der Antwort."""
-    from ..zeit import BERLIN
+@app.get("/api/values")
+def values_multiple(series_list: str = Query(alias="seriesList", min_length=1, max_length=800), start: datetime | None = None, end: datetime | None = None,
+                  level: Literal["hour", "day"] = "day"):
+    """Hourly or daily metrics of several series in one query (charts over long periods).
+    Response per series: rows [bucket start, mean, minimum, maximum]; mean time-weighted (for states the share "on").
+    Times are in the installation's time zone; times without an offset count as that zone. Unknown series are missing from the response."""
+    from ..timeutil import BERLIN
     try:
-        ids = list(dict.fromkeys(int(x) for x in reihen.split(",") if x.strip()))
+        ids = list(dict.fromkeys(int(x) for x in series_list.split(",") if x.strip()))
     except ValueError:
-        raise HTTPException(422, T("reihen_liste"))
-    if not 1 <= len(ids) <= WERTE_REIHEN_MAX:
-        raise HTTPException(422, T("reihen_anzahl", max=WERTE_REIHEN_MAX))
-    von = von.replace(tzinfo=BERLIN) if von and von.tzinfo is None else von
-    bis = bis.replace(tzinfo=BERLIN) if bis and bis.tzinfo is None else bis
-    if ebene == "stunde" and (von is None or bis is None or bis - von > timedelta(days=400)):
-        raise HTTPException(422, T("ebene_stunde"))
-    from ..zeit import ZONE
-    tab = "kennzahl_stunde" if ebene == "stunde" else "kennzahl_tag"
+        raise HTTPException(422, T("series_list"))
+    if not 1 <= len(ids) <= VALUES_SERIES_MAX:
+        raise HTTPException(422, T("series_count", max=VALUES_SERIES_MAX))
+    start = start.replace(tzinfo=BERLIN) if start and start.tzinfo is None else start
+    end = end.replace(tzinfo=BERLIN) if end and end.tzinfo is None else end
+    if level == "hour" and (start is None or end is None or end - start > timedelta(days=400)):
+        raise HTTPException(422, T("layer_hour"))
+    from ..timeutil import ZONE
+    tab = "metrics_hourly" if level == "hour" else "metrics_daily"
     with conn() as k:
-        # Die Datenbank baut die Antwort selbst (Zeit als ISO-Text mit Versatz in der Zeitzone der Installation):
-        # bei 40 Reihen über ein Jahr ein Vielfaches schneller als Zeile für Zeile in Python.
+        # The database builds the response itself (time as ISO text with offset in the installation's time zone):
+        # for 40 series over a year, many times faster than row by row in Python.
         k.execute("SELECT set_config('TimeZone', %s, false)", (ZONE,))
         text = k.execute(
             "SELECT COALESCE(json_object_agg(r.id, COALESCE(x.z, '[]'::json)), '{}'::json)::text "
-            "FROM (SELECT id FROM reihe WHERE id = ANY(%s)) r LEFT JOIN ("
-            "  SELECT reihe_id, json_agg(json_build_array(to_char(bucket, 'YYYY-MM-DD\"T\"HH24:MI:SSTZH:TZM'), mittel, minimum, maximum) "
-            f"         ORDER BY bucket) AS z FROM {tab} WHERE reihe_id = ANY(%s) "
-            "    AND (%s::timestamptz IS NULL OR bucket>=%s) AND (%s::timestamptz IS NULL OR bucket<%s) GROUP BY reihe_id"
-            ") x ON x.reihe_id = r.id", (ids, ids, von, von, bis, bis)).fetchone()[0]
+            "FROM (SELECT id FROM series WHERE id = ANY(%s)) r LEFT JOIN ("
+            "  SELECT series_id, json_agg(json_build_array(to_char(bucket, 'YYYY-MM-DD\"T\"HH24:MI:SSTZH:TZM'), mean, minimum, maximum) "
+            f"         ORDER BY bucket) AS z FROM {tab} WHERE series_id = ANY(%s) "
+            "    AND (%s::timestamptz IS NULL OR bucket>=%s) AND (%s::timestamptz IS NULL OR bucket<%s) GROUP BY series_id"
+            ") x ON x.series_id = r.id", (ids, ids, start, start, end, end)).fetchone()[0]
     return Response(text, media_type="application/json")
 
 
-@app.get("/api/ereignisse")
-def ereignisse(limit: int = Query(100, ge=1, le=1000)):
+@app.get("/api/events")
+def events(limit: int = Query(100, ge=1, le=1000)):
     with conn() as k:
-        rows = k.execute("SELECT zeit, broker_id, art, text FROM ereignis ORDER BY id DESC LIMIT %s", (limit,)).fetchall()
-    return [{"zeit": berlin(z), "broker_id": b, "art": a, "text": t} for z, b, a, t in rows]
+        rows = k.execute("SELECT time, broker_id, kind, text FROM event ORDER BY id DESC LIMIT %s", (limit,)).fetchall()
+    return [{"time": berlin(z), "broker_id": b, "kind": a, "text": t} for z, b, a, t in rows]
 
 
-# ---------- Oberfläche: Dashboards, Live, Export; danach die gebaute Weboberfläche ----------
-app.include_router(zusatz.router)
-app.include_router(eingang.router)
+# ---------- UI: dashboards, live, export; then the built web UI ----------
+app.include_router(extras.router)
+app.include_router(ingest.router)
+try:   # installations from before the English rename: old ingest path for devices that still send there
+    from .. import legacy_rename
+    legacy_rename.register_old_ingest_path(app)
+except ImportError:
+    pass
 app.include_router(homeassistant.router)
-app.include_router(anmeldung.router)
+app.include_router(login.router)
 app.include_router(system.router)
-app.add_middleware(anmeldung.Schutz)   # Login (METR_LOGIN=on) und eigener Eingangs-Port; /eingang und /mcp schützen sich selbst
-app.add_middleware(Sprache)            # zuletzt hinzugefügt = außen: Sprache je Anfrage, auch für die Texte von Schutz
+app.add_middleware(login.Protection)   # login (METR_LOGIN=on) and dedicated ingest port; /ingest and /mcp protect themselves
+app.add_middleware(Language)            # added last = outermost: language per request, also for the texts of Schutz
 _WEB = os.environ.get("METR_WEB_DIST", "/srv/web/dist")
-if os.path.isdir(_WEB):   # zuletzt, damit /api und /mcp Vorrang haben
+if os.path.isdir(_WEB):   # last, so /api and /mcp take precedence
     from fastapi.responses import HTMLResponse
     from fastapi.staticfiles import StaticFiles
 
     @app.get("/", include_in_schema=False)
     @app.get("/index.html", include_in_schema=False)
-    def startseite():
-        """index.html mit dem Standard-Farbschema der Installation (Theme vor dem ersten Rendern, ohne Flackern)."""
+    def homePage():
+        """index.html with the installation's default color scheme (theme before the first render, no flicker)."""
         with open(os.path.join(_WEB, "index.html"), encoding="utf-8") as f:
             html = f.read()
-        return HTMLResponse(system.index_mit_theme(html), headers={"Cache-Control": "no-cache"})
+        return HTMLResponse(system.index_with_theme(html), headers={"Cache-Control": "no-cache"})
 
     app.mount("/", StaticFiles(directory=_WEB, html=True), name="web")

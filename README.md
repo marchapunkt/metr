@@ -66,11 +66,11 @@ The pictures show example data. They are made with `web/dev/screenshots.mjs`.
 Open a terminal on the computer and enter:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/marchapunkt/metr/main/paket/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/marchapunkt/metr/main/package/install.sh | bash
 ```
 
 Prefer to read the script before you run it? Download it, read it, then start it:
-`curl -fsSLO https://raw.githubusercontent.com/marchapunkt/metr/main/paket/install.sh`, then `bash install.sh`.
+`curl -fsSLO https://raw.githubusercontent.com/marchapunkt/metr/main/package/install.sh`, then `bash install.sh`.
 
 The script creates the folder `~/metr`, generates random passwords and the encryption key (all in `.env`),
 downloads the programs and starts them. At the end it shows the address, for example `http://192.0.2.20:8095`
@@ -92,7 +92,7 @@ You need Windows 10 or 11 (64-bit) and Docker Desktop with the WSL 2 backend (th
 wait until it shows "Engine running". Then open **PowerShell** (no administrator rights needed) and enter:
 
 ```
-Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/marchapunkt/metr/main/paket/install.ps1 -OutFile install.ps1
+Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/marchapunkt/metr/main/package/install.ps1 -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
@@ -103,7 +103,7 @@ shows the address. It works with Windows PowerShell 5.1 and PowerShell 7. Option
 top of the script).
 
 Differences to Linux: the backups stay in the Docker volume `backups` (no folder permissions needed). To copy them
-to a folder: `docker compose cp sicherung:/sicherung .\backups` in the installation folder. All other commands in this
+to a folder: `docker compose cp backup:/backup .\backups` in the installation folder. All other commands in this
 README (`docker compose …`) work unchanged in PowerShell; run them in the installation folder
 (`cd $HOME\metr`).
 
@@ -111,10 +111,10 @@ README (`docker compose …`) work unchanged in PowerShell; run them in the inst
 
 You can also install without a script:
 
-1. Create a folder and put `paket/docker-compose.yml` and `paket/.env.example` from this repository into it.
+1. Create a folder and put `package/docker-compose.yml` and `package/.env.example` from this repository into it.
 2. Copy `.env.example` to `.env` and fill in the five secrets (`METR_SECRET_KEY`, `METR_DB_PASSWORD`,
    `METR_READER_PASSWORD`, `METR_AGENT_PASSWORD`, `METR_UPDATER_TOKEN`). The key comes from
-   `docker run --rm ghcr.io/marchapunkt/metr python -m app.geheim new-key`; the passwords are any long random
+   `docker run --rm ghcr.io/marchapunkt/metr python -m app.secret new-key`; the passwords are any long random
    strings of letters and digits.
 3. `docker compose up -d`
 
@@ -126,13 +126,13 @@ You can also install without a script:
 4. Under Topics you see everything that arrives at the broker. Turn on the values you want to record.
 
 Forgot the password? In the installation folder:
-`docker compose exec db psql -U mqtt -d mqtt -c "DELETE FROM benutzer"` and then `docker compose restart app`.
+`docker compose exec db psql -U mqtt -d mqtt -c "DELETE FROM app_user"` and then `docker compose restart app`.
 `admin` / `admin` then applies again, with a forced change.
 
 ## Send values by HTTP (without MQTT)
 
 Under Settings › HTTP input you create a source. Enter the address of the device that may send.
-The device then calls, for example, `http://<computer>:8098/eingang/<key>/heizung/vorlauf?wert=42.5`.
+The device then calls, for example, `http://<computer>:8098/ingest/<key>/heating/flow?value=42.5`.
 Port 8098 is open only for these calls. The interface shows the finished commands to copy.
 
 **Docker Desktop (Windows, macOS):** the app sees every sender with the address of the Docker network gateway (for example
@@ -168,7 +168,7 @@ The tool descriptions are in English. Error messages to agents use the installat
 
 ```
 cd ~/metr
-docker compose exec -T sicherung python -m app.sicherung jetzt vor-update
+docker compose exec -T backup python -m app.backup now pre-update
 docker compose pull
 docker compose up -d
 ```
@@ -182,7 +182,7 @@ Docker. Whoever controls Docker has full rights on the computer. So the service 
 - It has no port to the outside. Only the app reaches it, in the internal Docker Compose network.
 - It requires its own key (`METR_UPDATER_TOKEN` in `.env`). The browser never knows this key.
 - It can do exactly three things, always in this order: back up the database, pull new images, restart the services
-  `app`, `collector` and `sicherung`. There is no free command and no input from outside.
+  `app`, `collector` and `backup`. There is no free command and no input from outside.
 - It sees the installation folder read-only (as `/install`). It changes no setting and no version.
 
 The remaining risk: whoever could change the images under `ghcr.io/marchapunkt/` would reach your computer through an update.
@@ -192,12 +192,12 @@ Updates then work only by hand.
 
 ## Backup
 
-Every day at 03:30 the `sicherung` service stores a backup of the database. It keeps the last 7
+Every day at 03:30 the `backup` service stores a backup of the database. It keeps the last 7
 (`METR_BACKUP_KEEP`). Before every update one more is added (the last 3 stay). Where the backups are:
 `METR_BACKUP_VOLUME` in `.env`: the folder `backups/` after `install.sh`, the Docker volume `backups` after
-`install.ps1` or with `.env.example` (copy out with `docker compose cp sicherung:/sicherung ./backups`).
+`install.ps1` or with `.env.example` (copy out with `docker compose cp backup:/backup ./backups`).
 To turn the daily backup off: `METR_BACKUP_DAILY=off` in `.env`. To back up right now:
-`docker compose exec -T sicherung python -m app.sicherung jetzt hand`.
+`docker compose exec -T backup python -m app.backup now manual`.
 
 Also back up the file `.env`. It holds the key `METR_SECRET_KEY`; without it, stored broker passwords can no longer
 be read.
@@ -207,12 +207,12 @@ all lines work in Bash and in PowerShell):
 
 ```
 cd ~/metr
-docker compose up -d db sicherung
+docker compose up -d db backup
 docker compose exec -T db psql -U mqtt -d postgres -c "DROP DATABASE IF EXISTS mqtt WITH (FORCE)" -c "CREATE DATABASE mqtt"
 # Roles exist per database server and are not part of the backup: create them first
-docker compose exec -T db psql -U mqtt -d mqtt -c "CREATE ROLE leser NOLOGIN" -c "CREATE ROLE agent_schreiber NOLOGIN"
+docker compose exec -T db psql -U mqtt -d mqtt -c "CREATE ROLE reader NOLOGIN" -c "CREATE ROLE agent_writer NOLOGIN"
 docker compose exec -T db psql -U mqtt -d mqtt -c "CREATE EXTENSION IF NOT EXISTS timescaledb" -c "SELECT timescaledb_pre_restore()"
-docker compose exec -T sicherung python -m app.sicherung restore taeglich-YYYYMMDD-HHMMSS.dump
+docker compose exec -T backup python -m app.backup restore daily-YYYYMMDD-HHMMSS.dump
 docker compose exec -T db psql -U mqtt -d mqtt -c "SELECT timescaledb_post_restore()"
 docker compose up -d
 ```
@@ -238,8 +238,8 @@ instead, for example a server that already runs on your network.
 - An empty database for METR alone and a user that owns it. The extension must exist in this database or the user
   must be allowed to create it (`CREATE EXTENSION timescaledb`, usually done once by an administrator; `timescaledb`
   must be in `shared_preload_libraries`).
-- The user must be allowed to create roles (`CREATEROLE`): METR creates two roles, `leser` (read-only access for
-  agents) and `agent_schreiber` (limited write access for agents), and marks them with the comment `METR`. If roles
+- The user must be allowed to create roles (`CREATEROLE`): METR creates two roles, `reader` (read-only access for
+  agents) and `agent_writer` (limited write access for agents), and marks them with the comment `METR`. If roles
   with these names already exist and were not created by METR, it does not touch them and stops with a message.
   Roles exist per server, so use a server or cluster where these names are free.
 
@@ -262,7 +262,7 @@ characters. At startup the app checks the connection, the versions, the extensio
 missing, the log (`docker compose logs app`) and Settings › System show a clear message, and the app tries again
 every 15 seconds; it does not crash in a loop. The password never appears in the log.
 
-**Backups:** the `sicherung` service keeps working against your server with `pg_dump` 17 and the normal METR user
+**Backups:** the `backup` service keeps working against your server with `pg_dump` 17 and the normal METR user
 (tested with a user that is not a superuser), as long as the server runs PostgreSQL 17 or older. For a newer server,
 or when your server has its own backups, set `METR_BACKUP_DAILY=off`; the backup is then your task. The backup before
 an update by button also uses `pg_dump`.
@@ -275,16 +275,16 @@ administrator does it:
    `SELECT timescaledb_pre_restore();`.
 2. Load the file as the superuser, for example with the backup service of METR (it reads the file from the backup
    folder or volume):
-   `docker compose exec -T -e METR_DB_USER=<superuser> -e METR_DB_PASSWORD=<its password> sicherung python -m app.sicherung restore <file>`
+   `docker compose exec -T -e METR_DB_USER=<superuser> -e METR_DB_PASSWORD=<its password> backup python -m app.backup restore <file>`
 3. `SELECT timescaledb_post_restore();` in the database, then give the tables back to the METR user with the file
-   `paket/restore-owner.sql` from this repository: `psql -v owner=metr -d metr -f restore-owner.sql` (as the superuser).
+   `package/restore-owner.sql` from this repository: `psql -v owner=metr -d metr -f restore-owner.sql` (as the superuser).
 4. `docker compose up -d`. Messages about missing roles during step 2 are harmless; METR sets its rights again
    at startup.
 
 **Move existing data** from the bundled database to your server (there is no automatic move): make a backup with
-`docker compose exec -T sicherung python -m app.sicherung jetzt hand`, switch `.env` to your server as above, then
-restore the file `hand-….dump` on your server as described. The data of the bundled database stays in the volume
-`daten` until you remove it.
+`docker compose exec -T backup python -m app.backup now manual`, switch `.env` to your server as above, then
+restore the file `manual-….dump` on your server as described. The data of the bundled database stays in the volume
+`data` until you remove it.
 
 ## Uninstall
 

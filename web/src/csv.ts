@@ -1,34 +1,34 @@
-// CSV-Export: Trenn- und Dezimalzeichen je Browser wählbar (Settings › Darstellung), Standard nach Sprache
-// (de: Semikolon und Komma, en: Komma und Punkt). Der Server baut die Datei (/api/export.csv, Parameter trenner und dezimal).
-import { sprache, type Sprache } from "./texte";
+// CSV export: separator and decimal character selectable per browser (Settings › Appearance), default by language
+// (de: semicolon and comma, en: comma and dot). The server builds the file (/api/export.csv, parameters separator and decimal).
+import { language, type Language } from "./i18n";
 
-export type Trenner = "semikolon" | "komma" | "tab";
-export type Dezimal = "komma" | "punkt";
-export const TRENNER: Trenner[] = ["semikolon", "komma", "tab"];
-export const DEZIMAL: Dezimal[] = ["komma", "punkt"];
-const SCHLUESSEL = "metr.csv";
+export type Separator = "semicolon" | "comma" | "tab";
+export type Decimal = "comma" | "point";
+export const SEPARATOR: Separator[] = ["semicolon", "comma", "tab"];
+export const DECIMAL: Decimal[] = ["comma", "point"];
+const KEY = "metr.csv";
 
-export const csvStandard = (s: Sprache = sprache()): { trenner: Trenner; dezimal: Dezimal } =>
-  s === "de" ? { trenner: "semikolon", dezimal: "komma" } : { trenner: "komma", dezimal: "punkt" };
+export const csvDefault = (s: Language = language()): { separator: Separator; decimal: Decimal } =>
+  s === "de" ? { separator: "semicolon", decimal: "comma" } : { separator: "comma", decimal: "point" };
 
-/** Eigene Wahl dieses Browsers; ein leeres Feld folgt dem Standard der Sprache. */
-export function csvWahl(): { trenner: Trenner | null; dezimal: Dezimal | null } {
+/** This browser's own choice; an empty field follows the language default. */
+export function csvChoice(): { separator: Separator | null; decimal: Decimal | null } {
   try {
-    const x = JSON.parse(localStorage.getItem(SCHLUESSEL) ?? "{}") as { trenner?: unknown; dezimal?: unknown };
+    const x = JSON.parse(localStorage.getItem(KEY) ?? "{}") as { separator?: unknown; decimal?: unknown };
     return {
-      trenner: TRENNER.includes(x.trenner as Trenner) ? (x.trenner as Trenner) : null,
-      dezimal: DEZIMAL.includes(x.dezimal as Dezimal) ? (x.dezimal as Dezimal) : null,
+      separator: SEPARATOR.includes(x.separator as Separator) ? (x.separator as Separator) : null,
+      decimal: DECIMAL.includes(x.decimal as Decimal) ? (x.decimal as Decimal) : null,
     };
-  } catch { return { trenner: null, dezimal: null }; }
+  } catch { return { separator: null, decimal: null }; }
 }
-export function setzeCsvWahl(w: { trenner: Trenner | null; dezimal: Dezimal | null }) {
+export function setCsvChoice(w: { separator: Separator | null; decimal: Decimal | null }) {
   try {
-    if (!w.trenner && !w.dezimal) localStorage.removeItem(SCHLUESSEL);
-    else localStorage.setItem(SCHLUESSEL, JSON.stringify(w));
-  } catch { /* ohne Speicher gilt der Standard */ }
+    if (!w.separator && !w.decimal) localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, JSON.stringify(w));
+  } catch { /* without storage the default applies */ }
 }
-/** Wirksames Format für den nächsten Export. */
-export function csvFormat(): { trenner: Trenner; dezimal: Dezimal } {
-  const w = csvWahl(), s = csvStandard();
-  return { trenner: w.trenner ?? s.trenner, dezimal: w.dezimal ?? s.dezimal };
+/** Effective format for the next export. */
+export function csvFormat(): { separator: Separator; decimal: Decimal } {
+  const w = csvChoice(), s = csvDefault();
+  return { separator: w.separator ?? s.separator, decimal: w.decimal ?? s.decimal };
 }

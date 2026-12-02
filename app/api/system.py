@@ -1,9 +1,9 @@
-"""System-API: Version und Einstellungen der Installation, Update-Prüfung und Update per Knopf, MCP-Zugang.
+"""System API: version and settings of the installation, update check and update by button, MCP access.
 
-Update-Prüfung: eine GET-Anfrage an die GitHub-Releases-API (https://api.github.com/repos/<METR_UPDATE_REPO>/releases/latest),
-höchstens alle 6 Stunden, abschaltbar mit METR_UPDATE_CHECK=off. Gesendet wird nur die Anfrage selbst (kein Zähler,
-keine Kennung, keine Version). Aktualisieren übernimmt der Updater-Dienst im Compose (updater/updater.py);
-die App kennt nur seine Adresse und den gemeinsamen Schlüssel (METR_UPDATER_URL, METR_UPDATER_TOKEN).
+Update check: one GET request to the GitHub releases API (https://api.github.com/repos/<METR_UPDATE_REPO>/releases/latest),
+at most every 6 hours, can be disabled with METR_UPDATE_CHECK=off. Only the request itself is sent (no counter,
+no identifier, no version). The updater service in the compose file performs the update (updater/updater.py);
+the app knows only its address and the shared key (METR_UPDATER_URL, METR_UPDATER_TOKEN).
 """
 import hashlib
 import hmac
@@ -18,211 +18,211 @@ from fastapi import APIRouter, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
-from .. import db, konfig
-from ..texte import PRODUKT, sprache_installation, t as T
+from .. import db, config
+from ..i18n import PRODUCT, installation_language, t as T
 
 router = APIRouter()
-PRUEF_ABSTAND = 6 * 3600
-_stand = {"zeit": 0.0, "neueste": None, "fehler": "", "url": "", "notizen": ""}
-_stand_lock = threading.Lock()
+CHECK_GAP = 6 * 3600
+_state = {"time": 0.0, "latest": None, "error": "", "url": "", "notes": ""}
+_state_lock = threading.Lock()
 SEMVER = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.\-]+))?$")
 
 
 def semver(t: str):
-    """(major, minor, patch, ist_endfassung) oder None. Vorabversionen (1.2.0-rc1) sind kleiner als 1.2.0."""
+    """(major, minor, patch, is_final) or None. Pre-releases (1.2.0-rc1) are lower than 1.2.0."""
     m = SEMVER.match((t or "").strip())
     if not m:
         return None
     return int(m.group(1)), int(m.group(2)), int(m.group(3)), m.group(4) is None
 
 
-def neuer(neueste: str | None, aktuell: str) -> bool:
-    a, n = semver(aktuell), semver(neueste or "")
+def is_newer(latest: str | None, current: str) -> bool:
+    a, n = semver(current), semver(latest or "")
     return bool(a and n and n > a)
 
 
-# ---------- Einstellungen in der Datenbank ----------
-def einstellung(k, schluessel: str, standard=None):
-    r = k.execute("SELECT wert FROM einstellung WHERE schluessel=%s", (schluessel,)).fetchone()
-    return r[0] if r else standard
+# ---------- Settings in the database ----------
+def setting(k, key: str, defaultValue=None):
+    r = k.execute("SELECT value FROM setting WHERE key=%s", (key,)).fetchone()
+    return r[0] if r else defaultValue
 
 
-def einstellung_setzen(k, schluessel: str, wert) -> None:
-    k.execute("INSERT INTO einstellung (schluessel, wert) VALUES (%s,%s) ON CONFLICT (schluessel) "
-              "DO UPDATE SET wert=EXCLUDED.wert, geaendert=now()", (schluessel, Jsonb(wert)))
+def set_setting(k, key: str, value) -> None:
+    k.execute("INSERT INTO setting (key, value) VALUES (%s,%s) ON CONFLICT (key) "
+              "DO UPDATE SET value=EXCLUDED.value, updated=now()", (key, Jsonb(value)))
 
 
-# ---------- Darstellung: Standard-Farbschema der Installation und eigene Themes ----------
-# Gleiche Liste wie web/src/darstellung.ts (THEMES). Die Wahl im Browser (localStorage) hat Vorrang vor diesem Standard.
+# ---------- Appearance: default color scheme of the installation and custom themes ----------
+# Same list as web/src/appearance.ts (THEMES). The browser choice (localStorage) takes precedence over this default.
 THEMES = ("tahini", "anthrazit", "pomelo", "chocolate", "cherry", "ivory")
 STANDARD_THEME = THEMES[0]
-STILE = ("offen", "glas", "kacheln")   # gleiche Liste wie web/src/darstellung.ts (STILE)
-STANDARD_STIL = STILE[0]
-# Wirkung (Licht, Tiefe, Charakter über Theme und Stil): gleiche Liste wie web/src/darstellung.ts (WIRKUNGEN); Standard Messgerät (02.12.2026)
-WIRKUNGEN = ("flach", "ebenen", "material", "messgeraet")
-STANDARD_WIRKUNG = "messgeraet"
-_wirkung_puffer = {"zeit": 0.0, "wert": None}
-_theme_puffer = {"zeit": 0.0, "wert": None}
-_stil_puffer = {"zeit": 0.0, "wert": None}
-_eigene_puffer = {"zeit": 0.0, "wert": None}
+STYLES = ("open", "glass", "tiles")   # same list as web/src/appearance.ts (STYLES)
+DEFAULT_STYLE = STYLES[0]
+# Finish (light, depth, character on top of theme and style): same list as web/src/appearance.ts (FINISHES); default is the instrument finish (instrument) (02.12.2026)
+FINISHES = ("flat", "layers", "material", "instrument")
+DEFAULT_FINISH = "instrument"
+_finish_buffer = {"time": 0.0, "value": None}
+_theme_buffer = {"time": 0.0, "value": None}
+_style_buffer = {"time": 0.0, "value": None}
+_custom_buffer = {"time": 0.0, "value": None}
 
-# Eigene Themes (Theme-Designer): drei Farben nach 60-30-10 und das daraus abgeleitete CSS. Das CSS rechnet der Browser
-# mit web/src/theme/ableitung.mjs; der Server prüft es nur (Zeichenvorrat ohne < und \, nur Regeln für die eigene Id)
-# und bettet es für den Standard der Installation in index.html ein (kein Flackern beim ersten Laden).
-EIGEN_ID = re.compile(r"^eigen-[a-z0-9]{6,16}$")
-HEXFARBE = re.compile(r"^#[0-9A-Fa-f]{6}$")
-CSS_ZEICHEN = re.compile(r'^[A-Za-z0-9\s#:;.,()%\-\[\]="{}@*+_/!>]*$')
+# Custom themes (theme designer): three colors by the 60-30-10 rule and the CSS derived from them. The browser computes
+# the CSS with web/src/theme/derivation.mjs; the server only validates it (character set without < and \, only rules for the own id)
+# and embeds it in index.html for the installation default (no flicker on first load).
+CUSTOM_ID = re.compile(r"^custom-[a-z0-9]{6,16}$")
+HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
+CSS_CHARS = re.compile(r'^[A-Za-z0-9\s#:;.,()%\-\[\]="{}@*+_/!>]*$')
 CSS_THEME = re.compile(r'data-theme="([^"]*)"')
-MAX_EIGENE = 40
+MAX_CUSTOM = 40
 MAX_CSS = 60000
 
 
-def eigene_themes(mit_css: bool = False) -> list[dict]:
-    """Eigene Themes der Installation (gepuffert wie das Farbschema). Ohne Datenbank: die zuletzt gelesene Liste."""
-    if _eigene_puffer["wert"] is None or time.time() - _eigene_puffer["zeit"] >= 10:
+def custom_themes(with_css: bool = False) -> list[dict]:
+    """Custom themes of the installation (cached like the color scheme). Without a database: the list read last."""
+    if _custom_buffer["value"] is None or time.time() - _custom_buffer["time"] >= 10:
         try:
-            with db.verbinden() as k:
-                w = einstellung(k, "eigene_themes", [])
-            _eigene_puffer.update(zeit=time.time(), wert=w if isinstance(w, list) else [])
+            with db.connect() as k:
+                w = setting(k, "custom_themes", [])
+            _custom_buffer.update(time=time.time(), value=w if isinstance(w, list) else [])
         except Exception:
             pass
-    liste = _eigene_puffer["wert"] or []
-    return [dict(t) if mit_css else {x: t[x] for x in ("id", "name", "grund", "karte", "akzent")} for t in liste]
+    items = _custom_buffer["value"] or []
+    return [dict(t) if with_css else {x: t[x] for x in ("id", "name", "base", "card", "accent")} for t in items]
 
 
-def _theme_gueltig(t: str) -> bool:
-    return t in THEMES or any(e["id"] == t for e in eigene_themes())
+def _theme_valid(t: str) -> bool:
+    return t in THEMES or any(e["id"] == t for e in custom_themes())
 
 
-def theme_standard() -> str:
-    """Standard-Farbschema der Installation; kurz gepuffert, weil jede Startseite es braucht. Ohne Datenbank: tahini."""
-    if _theme_puffer["wert"] and time.time() - _theme_puffer["zeit"] < 10:
-        return _theme_puffer["wert"]
+def default_theme() -> str:
+    """Default color scheme of the installation; cached briefly because every start page needs it. Without a database: tahini."""
+    if _theme_buffer["value"] and time.time() - _theme_buffer["time"] < 10:
+        return _theme_buffer["value"]
     try:
-        with db.verbinden() as k:
-            w = einstellung(k, "theme_standard", STANDARD_THEME)
+        with db.connect() as k:
+            w = setting(k, "default_theme", STANDARD_THEME)
     except Exception:
-        return _theme_puffer["wert"] or STANDARD_THEME
-    w = w if isinstance(w, str) and _theme_gueltig(w) else STANDARD_THEME
-    _theme_puffer.update(zeit=time.time(), wert=w)
+        return _theme_buffer["value"] or STANDARD_THEME
+    w = w if isinstance(w, str) and _theme_valid(w) else STANDARD_THEME
+    _theme_buffer.update(time=time.time(), value=w)
     return w
 
 
-def stil_standard() -> str:
-    """Standard-Stil der Installation (offen oder glas); gepuffert wie das Farbschema."""
-    if _stil_puffer["wert"] and time.time() - _stil_puffer["zeit"] < 10:
-        return _stil_puffer["wert"]
+def default_style() -> str:
+    """Default style of the installation (offen or glas); cached like the color scheme."""
+    if _style_buffer["value"] and time.time() - _style_buffer["time"] < 10:
+        return _style_buffer["value"]
     try:
-        with db.verbinden() as k:
-            w = einstellung(k, "stil_standard", STANDARD_STIL)
+        with db.connect() as k:
+            w = setting(k, "default_style", DEFAULT_STYLE)
     except Exception:
-        return _stil_puffer["wert"] or STANDARD_STIL
-    w = w if w in STILE else STANDARD_STIL
-    _stil_puffer.update(zeit=time.time(), wert=w)
+        return _style_buffer["value"] or DEFAULT_STYLE
+    w = w if w in STYLES else DEFAULT_STYLE
+    _style_buffer.update(time=time.time(), value=w)
     return w
 
 
-def wirkung_standard() -> str:
-    """Standard-Wirkung der Installation; gepuffert wie Farbschema und Stil. Ohne Eintrag (auch bestehende Installationen): Messgerät."""
-    if _wirkung_puffer["wert"] and time.time() - _wirkung_puffer["zeit"] < 10:
-        return _wirkung_puffer["wert"]
+def default_finish() -> str:
+    """Default finish of the installation; cached like color scheme and style. Without an entry (also existing installations): instrument."""
+    if _finish_buffer["value"] and time.time() - _finish_buffer["time"] < 10:
+        return _finish_buffer["value"]
     try:
-        with db.verbinden() as k:
-            w = einstellung(k, "wirkung_standard", STANDARD_WIRKUNG)
+        with db.connect() as k:
+            w = setting(k, "default_finish", DEFAULT_FINISH)
     except Exception:
-        return _wirkung_puffer["wert"] or STANDARD_WIRKUNG
-    w = w if w in WIRKUNGEN else STANDARD_WIRKUNG
-    _wirkung_puffer.update(zeit=time.time(), wert=w)
+        return _finish_buffer["value"] or DEFAULT_FINISH
+    w = w if w in FINISHES else DEFAULT_FINISH
+    _finish_buffer.update(time=time.time(), value=w)
     return w
 
 
 _HTML_TAG = re.compile(r"<html\b[^>]*>", re.I)
-_HEAD_ENDE = re.compile(r"</head>", re.I)
+_HEAD_END = re.compile(r"</head>", re.I)
 
 
-def _json_im_html(wert) -> str:
-    """JSON, das in einem <script>-Element nicht ausbrechen kann."""
-    return json.dumps(wert, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+def _json_in_html(value) -> str:
+    """JSON that cannot break out of a <script> element."""
+    return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
-def index_mit_theme(html: str) -> str:
-    """Startseite mit dem Standard der Installation im <html>-Tag: das Skript in index.html liest ihn vor dem ersten
-    Rendern (kein Flackern) und nimmt nur eine gültige Browserwahl vorrangig. Eigene Themes: ihre Ids stehen im
-    <html>-Tag (data-themes-eigen), Namen und Farben als JSON im Kopf, das CSS des Standards als <style>."""
-    t = theme_standard()
-    st = stil_standard()
-    wi = wirkung_standard()
-    eigene = eigene_themes(mit_css=True)
-    ids = " ".join(e["id"] for e in eigene)
-    sp = sprache_installation()   # leer: die Oberfläche nimmt die Browser-Sprache
-    tag = (f'<html lang="{sp or "en"}" data-sprache-standard="{sp}" data-theme="{t}" data-theme-standard="{t}" data-stil="{st}"'
-           f' data-stil-standard="{st}" data-wirkung="{wi}" data-wirkung-standard="{wi}" data-themes-eigen="{ids}">')
+def index_with_theme(html: str) -> str:
+    """Start page with the installation default in the <html> tag: the script in index.html reads it before the first
+    render (no flicker) and gives precedence only to a valid browser choice. Custom themes: their ids are in the
+    <html> tag (data-themes-eigen), names and colors as JSON in the head, the CSS of the default as <style>."""
+    t = default_theme()
+    st = default_style()
+    wi = default_finish()
+    customThemes = custom_themes(with_css=True)
+    ids = " ".join(e["id"] for e in customThemes)
+    sp = installation_language()   # empty: the UI uses the browser language
+    tag = (f'<html lang="{sp or "en"}" data-language-default="{sp}" data-theme="{t}" data-theme-default="{t}" data-style="{st}"'
+           f' data-style-default="{st}" data-finish="{wi}" data-finish-default="{wi}" data-themes-custom="{ids}">')
     html = _HTML_TAG.sub(tag, html, count=1)
-    if eigene:
-        kopf = f'<script type="application/json" id="metr-eigene-themes">{_json_im_html([{x: e[x] for x in ("id", "name", "grund", "karte", "akzent")} for e in eigene])}</script>'
-        std = next((e for e in eigene if e["id"] == t), None)
-        if std:
-            kopf += f'<style id="metr-standard-theme">{std["css"]}</style>'
-        html = _HEAD_ENDE.sub(lambda m: kopf + m.group(0), html, count=1)
+    if customThemes:
+        header = f'<script type="application/json" id="metr-custom-themes">{_json_in_html([{x: e[x] for x in ("id", "name", "base", "card", "accent")} for e in customThemes])}</script>'
+        defaults = next((e for e in customThemes if e["id"] == t), None)
+        if defaults:
+            header += f'<style id="metr-default-theme">{defaults["css"]}</style>'
+        html = _HEAD_END.sub(lambda m: header + m.group(0), html, count=1)
     return html
 
 
-class Darstellung(BaseModel):
-    standard: str
-    stil: str | None = None
-    wirkung: str | None = None
+class Appearance(BaseModel):
+    defaultValue: str
+    style: str | None = None
+    finish: str | None = None
 
 
-def _darstellung() -> dict:
-    return {"standard": theme_standard(), "themes": list(THEMES), "stil": stil_standard(), "stile": list(STILE),
-            "wirkung": wirkung_standard(), "wirkungen": list(WIRKUNGEN),
-            "eigene": eigene_themes()}
+def _appearance() -> dict:
+    return {"defaultValue": default_theme(), "themes": list(THEMES), "style": default_style(), "styles": list(STYLES),
+            "finish": default_finish(), "finishes": list(FINISHES),
+            "customThemes": custom_themes()}
 
 
-@router.get("/api/darstellung")
-def darstellung_lesen():
-    return _darstellung()
+@router.get("/api/appearance")
+def read_appearance():
+    return _appearance()
 
 
-@router.put("/api/darstellung")
-def darstellung_setzen(d: Darstellung):
-    if not _theme_gueltig(d.standard):
-        raise HTTPException(422, T("theme_unbekannt"))
-    if d.stil is not None and d.stil not in STILE:
-        raise HTTPException(422, T("stil_unbekannt"))
-    if d.wirkung is not None and d.wirkung not in WIRKUNGEN:
-        raise HTTPException(422, T("wirkung_unbekannt"))
-    with db.verbinden() as k:
-        einstellung_setzen(k, "theme_standard", d.standard)
-        db.ereignis(k, "theme_standard", d.standard)
-        if d.stil is not None:
-            einstellung_setzen(k, "stil_standard", d.stil)
-            db.ereignis(k, "stil_standard", d.stil)
-        if d.wirkung is not None:
-            einstellung_setzen(k, "wirkung_standard", d.wirkung)
-            db.ereignis(k, "wirkung_standard", d.wirkung)
-    _theme_puffer.update(zeit=time.time(), wert=d.standard)
-    if d.stil is not None:
-        _stil_puffer.update(zeit=time.time(), wert=d.stil)
-    if d.wirkung is not None:
-        _wirkung_puffer.update(zeit=time.time(), wert=d.wirkung)
-    return _darstellung()
+@router.put("/api/appearance")
+def set_appearance(d: Appearance):
+    if not _theme_valid(d.defaultValue):
+        raise HTTPException(422, T("theme_unknown"))
+    if d.style is not None and d.style not in STYLES:
+        raise HTTPException(422, T("style_unknown"))
+    if d.finish is not None and d.finish not in FINISHES:
+        raise HTTPException(422, T("finish_unknown"))
+    with db.connect() as k:
+        set_setting(k, "default_theme", d.defaultValue)
+        db.event(k, "default_theme", d.defaultValue)
+        if d.style is not None:
+            set_setting(k, "default_style", d.style)
+            db.event(k, "default_style", d.style)
+        if d.finish is not None:
+            set_setting(k, "default_finish", d.finish)
+            db.event(k, "default_finish", d.finish)
+    _theme_buffer.update(time=time.time(), value=d.defaultValue)
+    if d.style is not None:
+        _style_buffer.update(time=time.time(), value=d.style)
+    if d.finish is not None:
+        _finish_buffer.update(time=time.time(), value=d.finish)
+    return _appearance()
 
 
-class EigenesTheme(BaseModel):
+class CustomTheme(BaseModel):
     id: str
     name: str
-    grund: str
-    karte: str
-    akzent: str
+    base: str
+    card: str
+    accent: str
     css: str
 
 
-class EigenesThemeAen(BaseModel):
+class CustomThemeChange(BaseModel):
     name: str | None = None
-    grund: str | None = None
-    karte: str | None = None
-    akzent: str | None = None
+    base: str | None = None
+    card: str | None = None
+    accent: str | None = None
     css: str | None = None
 
 
@@ -233,211 +233,211 @@ def _name(n: str) -> str:
     return n
 
 
-def _farbe(f: str) -> str:
-    if not HEXFARBE.match(f or ""):
-        raise HTTPException(422, T("theme_farbe"))
+def _color(f: str) -> str:
+    if not HEX_COLOR.match(f or ""):
+        raise HTTPException(422, T("theme_color"))
     return f.upper()
 
 
 def _css(css: str, tid: str) -> str:
-    """CSS aus der Ableitung im Browser: nur erlaubte Zeichen (kein Ausbruch aus <style>) und nur Regeln für dieses Theme."""
-    if not css or len(css) > MAX_CSS or not CSS_ZEICHEN.match(css) or "</" in css:
+    """CSS from the derivation in the browser: only allowed characters (no breaking out of <style>) and only rules for this theme."""
+    if not css or len(css) > MAX_CSS or not CSS_CHARS.match(css) or "</" in css:
         raise HTTPException(422, T("theme_css"))
-    ziele = set(CSS_THEME.findall(css))
-    if ziele != {tid} or not css.lstrip().startswith(f':root[data-theme="{tid}"]'):
+    targets = set(CSS_THEME.findall(css))
+    if targets != {tid} or not css.lstrip().startswith(f':root[data-theme="{tid}"]'):
         raise HTTPException(422, T("theme_css"))
     return css
 
 
-def _eigene_speichern(k, liste: list[dict]) -> None:
-    einstellung_setzen(k, "eigene_themes", liste)
-    _eigene_puffer.update(zeit=time.time(), wert=liste)
+def _save_custom(k, items: list[dict]) -> None:
+    set_setting(k, "custom_themes", items)
+    _custom_buffer.update(time=time.time(), value=items)
 
 
-def _oeffentlich(t: dict) -> dict:
-    return {x: t[x] for x in ("id", "name", "grund", "karte", "akzent")}
+def _public(t: dict) -> dict:
+    return {x: t[x] for x in ("id", "name", "base", "card", "accent")}
 
 
-@router.post("/api/darstellung/eigene", status_code=201)
-def eigenes_anlegen(e: EigenesTheme):
-    if not EIGEN_ID.match(e.id):
+@router.post("/api/appearance/customThemes", status_code=201)
+def create_custom(e: CustomTheme):
+    if not CUSTOM_ID.match(e.id):
         raise HTTPException(422, T("theme_id"))
-    neu = {"id": e.id, "name": _name(e.name), "grund": _farbe(e.grund), "karte": _farbe(e.karte), "akzent": _farbe(e.akzent),
+    new_value = {"id": e.id, "name": _name(e.name), "base": _color(e.base), "card": _color(e.card), "accent": _color(e.accent),
            "css": _css(e.css, e.id)}
-    with db.verbinden() as k:
-        liste = einstellung(k, "eigene_themes", []) or []
-        if any(t["id"] == e.id for t in liste):
-            raise HTTPException(409, T("theme_id_vergeben"))
-        if len(liste) >= MAX_EIGENE:
-            raise HTTPException(409, T("theme_zu_viele", n=MAX_EIGENE))
-        _eigene_speichern(k, [*liste, neu])
-        db.ereignis(k, "theme_eigen_neu", neu["name"])
-    return _oeffentlich(neu)
+    with db.connect() as k:
+        items = setting(k, "custom_themes", []) or []
+        if any(t["id"] == e.id for t in items):
+            raise HTTPException(409, T("theme_id_taken"))
+        if len(items) >= MAX_CUSTOM:
+            raise HTTPException(409, T("theme_too_many", n=MAX_CUSTOM))
+        _save_custom(k, [*items, new_value])
+        db.event(k, "theme_custom_new", new_value["name"])
+    return _public(new_value)
 
 
-@router.patch("/api/darstellung/eigene/{tid}")
-def eigenes_aendern(tid: str, e: EigenesThemeAen):
-    with db.verbinden() as k:
-        liste = einstellung(k, "eigene_themes", []) or []
-        t = next((x for x in liste if x["id"] == tid), None)
+@router.patch("/api/appearance/customThemes/{tid}")
+def change_custom(tid: str, e: CustomThemeChange):
+    with db.connect() as k:
+        items = setting(k, "custom_themes", []) or []
+        t = next((x for x in items if x["id"] == tid), None)
         if not t:
-            raise HTTPException(404, T("theme_unbekannt"))
-        farben = {f: getattr(e, f) for f in ("grund", "karte", "akzent") if getattr(e, f) is not None}
-        if farben and e.css is None:   # neue Farben nur zusammen mit dem neu abgeleiteten CSS
+            raise HTTPException(404, T("theme_unknown"))
+        colors = {f: getattr(e, f) for f in ("base", "card", "accent") if getattr(e, f) is not None}
+        if colors and e.css is None:   # new colors only together with the newly derived CSS
             raise HTTPException(422, T("theme_css"))
-        neu = {**t, **({"name": _name(e.name)} if e.name is not None else {}), **{f: _farbe(v) for f, v in farben.items()},
+        new_value = {**t, **({"name": _name(e.name)} if e.name is not None else {}), **{f: _color(v) for f, v in colors.items()},
                **({"css": _css(e.css, tid)} if e.css is not None else {})}
-        _eigene_speichern(k, [neu if x["id"] == tid else x for x in liste])
-        db.ereignis(k, "theme_eigen_geaendert", neu["name"])
-    return _oeffentlich(neu)
+        _save_custom(k, [new_value if x["id"] == tid else x for x in items])
+        db.event(k, "theme_custom_changed", new_value["name"])
+    return _public(new_value)
 
 
-@router.delete("/api/darstellung/eigene/{tid}", status_code=204)
-def eigenes_loeschen(tid: str):
-    """Löscht ein eigenes Theme. War es der Standard der Installation, gilt wieder Tahini."""
-    with db.verbinden() as k:
-        liste = einstellung(k, "eigene_themes", []) or []
-        t = next((x for x in liste if x["id"] == tid), None)
+@router.delete("/api/appearance/customThemes/{tid}", status_code=204)
+def delete_custom(tid: str):
+    """Deletes a custom theme. If it was the installation default, Tahini applies again."""
+    with db.connect() as k:
+        items = setting(k, "custom_themes", []) or []
+        t = next((x for x in items if x["id"] == tid), None)
         if not t:
-            raise HTTPException(404, T("theme_unbekannt"))
-        _eigene_speichern(k, [x for x in liste if x["id"] != tid])
-        if einstellung(k, "theme_standard", STANDARD_THEME) == tid:
-            einstellung_setzen(k, "theme_standard", STANDARD_THEME)
-            _theme_puffer.update(zeit=time.time(), wert=STANDARD_THEME)
-        db.ereignis(k, "theme_eigen_geloescht", t["name"])
+            raise HTTPException(404, T("theme_unknown"))
+        _save_custom(k, [x for x in items if x["id"] != tid])
+        if setting(k, "default_theme", STANDARD_THEME) == tid:
+            set_setting(k, "default_theme", STANDARD_THEME)
+            _theme_buffer.update(time=time.time(), value=STANDARD_THEME)
+        db.event(k, "theme_custom_deleted", t["name"])
 
 
 @router.get("/api/info")
 def info():
-    return {"version": konfig.version(), "zeitzone": konfig.zeitzone(), "basis_url": konfig.basis_url(), "sprache": sprache_installation(),
-            "theme_standard": theme_standard(), "stil_standard": stil_standard(),
-            "wirkung_standard": wirkung_standard(), "login": konfig.login_an(), "update_pruefen": konfig.update_pruefen() and bool(konfig.update_repo()),
-            "update_knopf": bool(konfig.updater_url() and konfig.updater_token())}
+    return {"version": config.version(), "timezone": config.timezone(), "base_url": config.base_url(), "language": installation_language(),
+            "default_theme": default_theme(), "default_style": default_style(),
+            "default_finish": default_finish(), "login": config.login_enabled(), "update_check": config.update_check() and bool(config.update_repo()),
+            "update_button": bool(config.updater_url() and config.updater_token())}
 
 
-# ---------- Update-Prüfung ----------
-def _pruefen(jetzt: bool = False) -> dict:
-    repo = konfig.update_repo()
-    if not konfig.update_pruefen() or not repo:
-        return {"zeit": 0.0, "neueste": None, "fehler": "", "url": "", "notizen": ""}
-    with _stand_lock:
-        if not jetzt and time.time() - _stand["zeit"] < PRUEF_ABSTAND and _stand["zeit"]:
-            return dict(_stand)
-        if jetzt and time.time() - _stand["zeit"] < 60:   # Knopf „jetzt prüfen“: höchstens einmal je Minute
-            return dict(_stand)
-        _stand["zeit"] = time.time()
+# ---------- Update check ----------
+def _check(now: bool = False) -> dict:
+    repo = config.update_repo()
+    if not config.update_check() or not repo:
+        return {"time": 0.0, "latest": None, "error": "", "url": "", "notes": ""}
+    with _state_lock:
+        if not now and time.time() - _state["time"] < CHECK_GAP and _state["time"]:
+            return dict(_state)
+        if now and time.time() - _state["time"] < 60:   # "check now" button: at most once per minute
+            return dict(_state)
+        _state["time"] = time.time()
     try:
-        r = httpx.get(f"{konfig.update_api()}/repos/{repo}/releases/latest", timeout=8, follow_redirects=False,
-                      headers={"Accept": "application/vnd.github+json", "User-Agent": PRODUKT})
+        r = httpx.get(f"{config.update_api()}/repos/{repo}/releases/latest", timeout=8, follow_redirects=False,
+                      headers={"Accept": "application/vnd.github+json", "User-Agent": PRODUCT})
         if r.status_code == 404:
-            neu = {"neueste": None, "fehler": T("gh_keine_version"), "url": "", "notizen": ""}
+            new_value = {"latest": None, "error": T("gh_no_version"), "url": "", "notes": ""}
         elif r.status_code != 200:
-            neu = {"neueste": None, "fehler": T("gh_status", status=r.status_code), "url": "", "notizen": ""}
+            new_value = {"latest": None, "error": T("gh_status", status=r.status_code), "url": "", "notes": ""}
         else:
             d = r.json()
             tag = str(d.get("tag_name", ""))[:50]
-            neu = {"neueste": tag if semver(tag) else None, "fehler": "" if semver(tag) else T("gh_unlesbar"),
-                   "url": str(d.get("html_url", ""))[:300], "notizen": str(d.get("body", "") or "")[:4000]}
+            new_value = {"latest": tag if semver(tag) else None, "error": "" if semver(tag) else T("gh_unreadable"),
+                   "url": str(d.get("html_url", ""))[:300], "notes": str(d.get("body", "") or "")[:4000]}
     except (httpx.HTTPError, ValueError):
-        neu = {"neueste": None, "fehler": T("gh_weg"), "url": "", "notizen": ""}
-    with _stand_lock:
-        _stand.update(neu)
-        return dict(_stand)
+        new_value = {"latest": None, "error": T("gh_gone"), "url": "", "notes": ""}
+    with _state_lock:
+        _state.update(new_value)
+        return dict(_state)
 
 
 @router.get("/api/update")
-def update_stand(jetzt: bool = False):
-    s = _pruefen(jetzt)
-    aktuell = konfig.version()
-    neueste = (s["neueste"] or "").lstrip("v") or None
-    return {"aktuell": aktuell, "neueste": neueste, "verfuegbar": neuer(neueste, aktuell),
-            "pruefen": konfig.update_pruefen() and bool(konfig.update_repo()), "fehler": s["fehler"],
-            "url": s["url"] if s["url"].startswith("https://github.com/") else "", "notizen": s["notizen"],
-            "knopf": bool(konfig.updater_url() and konfig.updater_token())}
+def update_state(now: bool = False):
+    s = _check(now)
+    current = config.version()
+    latest = (s["latest"] or "").lstrip("v") or None
+    return {"current": current, "latest": latest, "available": is_newer(latest, current),
+            "check": config.update_check() and bool(config.update_repo()), "error": s["error"],
+            "url": s["url"] if s["url"].startswith("https://github.com/") else "", "notes": s["notes"],
+            "button": bool(config.updater_url() and config.updater_token())}
 
 
-def _updater(methode: str, pfad: str) -> dict:
-    u, t = konfig.updater_url(), konfig.updater_token()
+def _updater(method: str, path: str) -> dict:
+    u, t = config.updater_url(), config.updater_token()
     if not (u and t):
-        raise HTTPException(409, T("updater_fehlt"))
+        raise HTTPException(409, T("updater_missing"))
     try:
-        r = httpx.request(methode, u + pfad, headers={"Authorization": f"Bearer {t}"}, timeout=10)
+        r = httpx.request(method, u + path, headers={"Authorization": f"Bearer {t}"}, timeout=10)
     except httpx.HTTPError:
-        raise HTTPException(503, T("updater_weg"))
+        raise HTTPException(503, T("updater_gone"))
     try:
         d = r.json()
     except ValueError:
         d = {}
     if r.status_code >= 400:
-        raise HTTPException(r.status_code if r.status_code in (401, 409, 423) else 502, str(d.get("fehler", T("updater_fehler")))[:300])
+        raise HTTPException(r.status_code if r.status_code in (401, 409, 423) else 502, str(d.get("error", T("updater_error")))[:300])
     return d
 
 
 @router.post("/api/update", status_code=202)
-def update_starten():
-    """Startet das Update: Sicherung der Datenbank, neue Images holen, App und Collector neu starten.
-    Der Updater nimmt keine Parameter an; Dienste und Befehle sind in ihm fest."""
-    return _updater("POST", "/aktualisieren")
+def start_update():
+    """Starts the update: back up the database, pull new images, restart app and collector.
+    The updater accepts no parameters; services and commands are fixed inside it."""
+    return _updater("POST", "/update")
 
 
-@router.get("/api/update/lauf")
-def update_lauf():
-    return _updater("GET", "/stand")
+@router.get("/api/update/run")
+def update_run():
+    return _updater("GET", "/state")
 
 
-# ---------- MCP-Zugang ----------
-def mcp_zustand(k) -> dict:
-    if konfig.mcp_ohne_token():
-        return {"modus": "offen", "an": True, "token_gesetzt": False}
-    an = bool(einstellung(k, "mcp_an", False))
-    return {"modus": "token" if an else "aus", "an": an, "token_gesetzt": bool(einstellung(k, "mcp_token_hash", ""))}
+# ---------- MCP access ----------
+def mcp_state(k) -> dict:
+    if config.mcp_no_token():
+        return {"mode": "open", "enabled": True, "token_set": False}
+    enabled = bool(setting(k, "mcp_enabled", False))
+    return {"mode": "token" if enabled else "off", "enabled": enabled, "token_set": bool(setting(k, "mcp_token_hash", ""))}
 
 
-def mcp_token_pruefen(token: str) -> bool:
-    """True, wenn MCP eingeschaltet ist und der Schlüssel stimmt (Vergleich in konstanter Zeit)."""
-    with db.verbinden() as k:
-        if not einstellung(k, "mcp_an", False):
+def mcp_check_token(token: str) -> bool:
+    """True if MCP is enabled and the key matches (constant-time comparison)."""
+    with db.connect() as k:
+        if not setting(k, "mcp_enabled", False):
             return False
-        h = einstellung(k, "mcp_token_hash", "")
+        h = setting(k, "mcp_token_hash", "")
     return bool(h) and bool(token) and hmac.compare_digest(h, hashlib.sha256(token.encode()).hexdigest())
 
 
 @router.get("/api/mcp")
-def mcp_holen():
-    with db.verbinden() as k:
-        return {**mcp_zustand(k), "adresse": konfig.basis_url() + "/mcp"}
+def mcp_get():
+    with db.connect() as k:
+        return {**mcp_state(k), "address": config.base_url() + "/mcp"}
 
 
-class McpAen(BaseModel):
-    an: bool
+class McpChange(BaseModel):
+    enabled: bool
 
 
 @router.put("/api/mcp")
-def mcp_schalten(m: McpAen):
-    if konfig.mcp_ohne_token():
-        raise HTTPException(409, T("mcp_offen_fest"))
-    with db.verbinden() as k:
-        einstellung_setzen(k, "mcp_an", m.an)
-        antwort = {**mcp_zustand(k), "adresse": konfig.basis_url() + "/mcp"}
-        if m.an and not einstellung(k, "mcp_token_hash", ""):   # beim ersten Einschalten gleich einen Schlüssel erzeugen
-            antwort["token"] = _token_neu(k)
-            antwort["token_gesetzt"] = True
-        db.ereignis(k, "mcp_an" if m.an else "mcp_aus", "")
-    return antwort
+def mcp_switch(m: McpChange):
+    if config.mcp_no_token():
+        raise HTTPException(409, T("mcp_open_fixed"))
+    with db.connect() as k:
+        set_setting(k, "mcp_enabled", m.enabled)
+        response = {**mcp_state(k), "address": config.base_url() + "/mcp"}
+        if m.enabled and not setting(k, "mcp_token_hash", ""):   # on first enable, create a key right away
+            response["token"] = _token_new(k)
+            response["token_set"] = True
+        db.event(k, "mcp_enabled" if m.enabled else "mcp_off", "")
+    return response
 
 
-def _token_neu(k) -> str:
+def _token_new(k) -> str:
     t = secrets.token_urlsafe(32)
-    einstellung_setzen(k, "mcp_token_hash", hashlib.sha256(t.encode()).hexdigest())
+    set_setting(k, "mcp_token_hash", hashlib.sha256(t.encode()).hexdigest())
     return t
 
 
 @router.post("/api/mcp/token")
-def mcp_token_erneuern():
-    """Neuer Zugangsschlüssel; der alte gilt sofort nicht mehr. Er steht nur in dieser Antwort."""
-    if konfig.mcp_ohne_token():
-        raise HTTPException(409, T("mcp_offen_fest"))
-    with db.verbinden() as k:
-        t = _token_neu(k)
-        db.ereignis(k, "mcp_schluessel_erneuert", "")
-        return {**mcp_zustand(k), "token": t, "adresse": konfig.basis_url() + "/mcp"}
+def mcp_renew_token():
+    """New access key; the old one stops working immediately. It appears only in this response."""
+    if config.mcp_no_token():
+        raise HTTPException(409, T("mcp_open_fixed"))
+    with db.connect() as k:
+        t = _token_new(k)
+        db.event(k, "mcp_key_renewed", "")
+        return {**mcp_state(k), "token": t, "address": config.base_url() + "/mcp"}

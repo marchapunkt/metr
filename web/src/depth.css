@@ -1,0 +1,112 @@
+/* Finish (Settings › Appearance, 02.12.2026): layers, material, measuring instrument via data-finish on the root element; "flat" or no attribute applies none of this.
+   Values: theme/depth-values.css (copy of the design system) and the theme blocks (--depth-tone, --depth-light, ...). No layout shift: only shadows,
+   backgrounds, digit font and movement in height; spacing, sizes and grid stay. Movement only in response to hover and press.
+   :root:root raises every rule one level above the style rules (style-open.css, style-tiles.css, mqtt-themes.css), without !important. */
+
+/* ---------- Layers: depth through layering ---------- */
+:root:root[data-finish="layers"] body { background-image: var(--depth-light-hg); background-attachment: fixed; }
+/* The bar sits above the content: soft shadow to the right (phone: upward) */
+:root:root[data-finish="layers"] .sidebar { z-index: 4; box-shadow: var(--depth-bar); }
+:root:root[data-finish="layers"][data-style="glass"] .sidebar { box-shadow: var(--depth-bar), inset 0 1px 0 var(--glass-border); }
+@media (max-width: 899px) {
+  :root:root[data-finish="layers"] .sidebar { z-index: 20; box-shadow: var(--depth-bar-bottom); }
+  :root:root[data-finish="layers"][data-style="glass"] .sidebar { box-shadow: var(--depth-bar-bottom), inset 0 1px 0 var(--glass-border); }
+}
+/* Menu buttons: rest on the bar (height 1), the selected one stands higher (height 2) */
+:root:root[data-finish="layers"] .sidebar a, :root:root[data-finish="layers"] .nav-close { box-shadow: var(--depth-k-height-1); transition: box-shadow var(--motion-duration-fast) var(--motion-curve-default), transform var(--motion-duration-fast) var(--motion-curve-default), background-color var(--motion-duration-fast) var(--motion-curve-default); }
+:root:root[data-finish="layers"] .sidebar a[aria-current="page"] { box-shadow: inset 0 0 0 2px var(--menu-selected-edge), var(--depth-k-height-2); }
+:root:root[data-finish="layers"] .sidebar a:active, :root:root[data-finish="layers"] .nav-close:active { box-shadow: var(--depth-k-pressure); }
+:root:root[data-finish="layers"] .sidebar a[aria-current="page"]:active { box-shadow: inset 0 0 0 2px var(--menu-selected-edge), var(--depth-k-pressure); }
+/* Buttons with a surface rest at height 1; hover lifts (height 2), press lowers (inner shadow) */
+:root:root[data-finish="layers"] .button-primary, :root:root[data-finish="layers"] .button-header, :root:root[data-finish="layers"] .button-danger { box-shadow: var(--depth-height-1); }
+:root:root[data-finish="layers"] .button, :root:root[data-finish="layers"] .chip { transition: background-color var(--motion-duration-fast) var(--motion-curve-default), box-shadow var(--motion-duration-normal) var(--motion-curve-default), transform var(--motion-duration-fast) var(--motion-curve-default); }
+@media (hover: hover) and (pointer: fine) {
+  :root:root[data-finish="layers"] .button:hover:not(:disabled):not(.button-icon), :root:root[data-finish="layers"] .chip:hover { box-shadow: var(--depth-height-2); }
+  :root:root[data-finish="layers"] .sidebar a:hover, :root:root[data-finish="layers"] .nav-close:hover { box-shadow: var(--depth-k-height-2); }
+  :root:root[data-finish="layers"] .sidebar a[aria-current="page"]:hover { box-shadow: inset 0 0 0 2px var(--menu-selected-edge), var(--depth-k-height-2); }
+}
+:root:root[data-finish="layers"] .button:active:not(:disabled), :root:root[data-finish="layers"] .chip:active { box-shadow: var(--depth-pressure); }
+/* Switches: the knob sits raised in the groove */
+:root:root[data-finish="layers"] .toggle::before { box-shadow: var(--depth-pressure); }
+:root:root[data-finish="layers"] .toggle-button { box-shadow: 0 1px 2px color-mix(in srgb, var(--depth-t) calc(30% * var(--depth-f)), transparent), 0 2px 6px -1px color-mix(in srgb, var(--depth-t) calc(24% * var(--depth-f)), transparent); }
+/* Surfaces: tiles and metrics rest (height 1), metrics rise on hover (they can be dragged); menus float (3), dialogs sit above everything (4) */
+/* Tiles: on a dark background higher is also lighter (--depth-level, checked); on a light one the 60 % color stays and the shadow carries */
+:root:root[data-finish="layers"][data-style="tiles"] .panel, :root:root[data-finish="layers"][data-style="tiles"] .metric { background: var(--depth-level, var(--base)); box-shadow: var(--depth-height-1); }
+:root:root[data-finish="layers"][data-style="glass"] .panel { box-shadow: var(--depth-height-3), inset 0 1px 0 var(--glass-border); }
+/* Style open: the chart surface becomes a raised, lighter plate (color contrast-checked: --depth-plate) */
+:root:root[data-finish="layers"]:not([data-style="glass"]):not([data-style="tiles"]) .chart { background: var(--depth-plate); box-shadow: var(--depth-height-2); }
+:root:root[data-finish="layers"] .metric { transition: box-shadow var(--motion-duration-normal) var(--motion-curve-default), transform var(--motion-duration-normal) var(--motion-curve-default); }
+@media (hover: hover) and (pointer: fine) {
+  :root:root[data-finish="layers"][data-style="tiles"] .metric:hover { box-shadow: var(--depth-height-2); }
+}
+:root:root[data-finish="layers"] .menu, :root:root[data-finish="layers"] .notice { box-shadow: var(--depth-height-3); }
+:root:root[data-finish="layers"] .dialog { box-shadow: var(--depth-height-4); }
+:root:root[data-finish="layers"][data-style="glass"] .menu, :root:root[data-finish="layers"][data-style="glass"] .notice { box-shadow: var(--depth-height-3), inset 0 1px 0 var(--glass-border); }
+:root:root[data-finish="layers"][data-style="glass"] .dialog { box-shadow: var(--depth-height-4), inset 0 1px 0 var(--glass-border); }
+/* Movement in height only without a wish for reduced motion */
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  :root:root[data-finish="layers"] .button:hover:not(:disabled):not(.button-icon), :root:root[data-finish="layers"] .sidebar a:hover { transform: translateY(var(--depth-hub)); }
+  :root:root[data-finish="layers"][data-style="tiles"] .metric:hover, :root:root[data-finish="layers"][data-style="glass"] .metric:hover { transform: translateY(-2px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:root[data-finish="layers"] .button:active:not(:disabled), :root:root[data-finish="layers"] .sidebar a:active { transform: translateY(1px); }
+}
+
+/* ---------- Material: depth through surfaces ---------- */
+/* Accent surfaces: fine gradient (both ends contrast-checked), light edge on top, short contact shadow */
+:root:root[data-finish="material"] .button-primary:not(:disabled) { background-image: var(--depth-accent-history); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), var(--depth-rest); }
+@media (hover: hover) and (pointer: fine) { :root:root[data-finish="material"] .button-primary:hover:not(:disabled) { background-image: none; } }
+:root:root[data-finish="material"] .button-primary:active:not(:disabled) { background-image: none; box-shadow: inset 0 1px 3px color-mix(in srgb, var(--depth-t) calc(28% * var(--depth-f)), transparent); }
+:root:root[data-finish="material"] .button-header, :root:root[data-finish="material"] .button-danger { box-shadow: var(--depth-light-edge-k), var(--depth-rest); }
+/* Selected menu entry: accent gradient, light edge and a soft glow in the accent color on the bar */
+:root:root[data-finish="material"] .sidebar a[aria-current="page"] { background-image: var(--depth-accent-history); box-shadow: inset 0 0 0 2px var(--menu-selected-edge), inset 0 3px 0 -1px rgb(255 255 255 / 0.3), var(--depth-glow); }
+@media (hover: hover) and (pointer: fine) { :root:root[data-finish="material"] .sidebar a[aria-current="page"]:hover { background-image: none; } }
+/* Menu keys: light gradient (text checked), light edge on top, short contact shadow; hover and press without gradient */
+:root:root[data-finish="material"] .sidebar a:not([aria-current="page"]), :root:root[data-finish="material"] .nav-close { background-image: var(--depth-menu-history); box-shadow: var(--depth-taste); }
+@media (hover: hover) and (pointer: fine) { :root:root[data-finish="material"] .sidebar a:not([aria-current="page"]):hover, :root:root[data-finish="material"] .nav-close:hover { background-image: none; } }
+:root:root[data-finish="material"] .sidebar a:active, :root:root[data-finish="material"] .nav-close:active { background-image: none; box-shadow: var(--depth-k-pressure, inset 0 1px 3px rgb(0 0 0 / 0.3)); }
+/* Switches: groove recessed, when on it glows in the accent color */
+:root:root[data-finish="material"] .toggle::before { box-shadow: var(--depth-inner); }
+:root:root[data-finish="material"] .toggle[aria-checked="true"]::before { background-image: var(--depth-accent-history); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), var(--depth-glow-small); }
+:root:root[data-finish="material"] .toggle-button { box-shadow: 0 1px 2px color-mix(in srgb, var(--depth-t) calc(30% * var(--depth-f)), transparent); }
+/* Inputs: inner shadow (recessed); segments with a border likewise */
+:root:root[data-finish="material"] input:not([type="checkbox"]):not([type="radio"]):not([type="color"]), :root:root[data-finish="material"] select, :root:root[data-finish="material"] textarea { box-shadow: var(--depth-inner); }
+:root:root[data-finish="material"][data-style="tiles"] .segment, :root:root[data-finish="material"][data-style="glass"] .segment { box-shadow: var(--depth-inner); }
+:root:root[data-finish="material"][data-style="tiles"] .segment-button[aria-checked="true"] { box-shadow: var(--depth-light-edge-g), var(--depth-rest); }
+/* Tiles: light edge on top of the surface */
+:root:root[data-finish="material"][data-style="tiles"] .panel, :root:root[data-finish="material"][data-style="tiles"] .metric { box-shadow: var(--depth-light-edge-g), var(--shadow-1); }
+/* Glass: edge light in the upper padding (above the text, so no loss of contrast) and a wide gloss as strong as the text allows (--depth-gloss) */
+:root:root[data-finish="material"][data-style="glass"] .panel, :root:root[data-finish="material"][data-style="glass"] .sidebar, :root:root[data-finish="material"][data-style="glass"] .dialog, :root:root[data-finish="material"][data-style="glass"] .menu {
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.16) 0, rgb(255 255 255 / 0) 12px), var(--depth-gloss-history);
+  box-shadow: var(--shadow-1), inset 0 1px 0 rgb(255 255 255 / 0.32);
+}
+:root:root[data-finish="material"][data-style="glass"] .dialog, :root:root[data-finish="material"][data-style="glass"] .menu { box-shadow: var(--shadow-3), inset 0 1px 0 rgb(255 255 255 / 0.32); }
+/* Style open: the chart surface is a recessed disc, slightly lightened at the top (lightening from --depth-plate, checked) */
+:root:root[data-finish="material"]:not([data-style="glass"]):not([data-style="tiles"]) .chart { background: var(--depth-pane), var(--tint); box-shadow: var(--depth-inner); }
+@media (prefers-reduced-transparency: reduce) {
+  :root:root[data-finish="material"][data-style="glass"] .panel, :root:root[data-finish="material"][data-style="glass"] .sidebar, :root:root[data-finish="material"][data-style="glass"] .dialog, :root:root[data-finish="material"][data-style="glass"] .menu { background-image: none; }
+}
+
+/* ---------- Measuring instrument: character from measuring ---------- */
+/* Depth here too: the bar sits above the content with the shadow from layers */
+:root:root[data-finish="instrument"] .sidebar { z-index: 4; box-shadow: var(--depth-bar); }
+:root:root[data-finish="instrument"][data-style="glass"] .sidebar { box-shadow: var(--depth-bar), inset 0 1px 0 var(--glass-border); }
+@media (max-width: 899px) {
+  :root:root[data-finish="instrument"] .sidebar { z-index: 20; box-shadow: var(--depth-bar-bottom); }
+  :root:root[data-finish="instrument"][data-style="glass"] .sidebar { box-shadow: var(--depth-bar-bottom), inset 0 1px 0 var(--glass-border); }
+}
+/* Metrics: digits in the logo font, tabular figures, unit small beside */
+:root:root[data-finish="instrument"] .metric-value { font-family: var(--font-family-number); font-variant-numeric: tabular-nums slashed-zero; letter-spacing: var(--depth-digit-spationierung); }
+:root:root[data-finish="instrument"]:not([data-style="glass"]):not([data-style="tiles"]) .metric-value { font-weight: 280; }
+:root:root[data-finish="instrument"][data-style="tiles"] .metric-value, :root:root[data-finish="instrument"][data-style="glass"] .metric-value { font-weight: 560; }
+:root:root[data-finish="instrument"] .metric-unit { font-family: var(--font-family-text); font-size: var(--depth-unit-size); font-weight: 500; letter-spacing: 0; color: var(--text-2); margin-left: 0.1em; }
+/* Status indicator: plate in the logo colors with a glowing dot (logo green on logo background, like the logo itself) */
+:root:root[data-finish="instrument"] .status-row .badge-ok { display: inline-flex; align-items: center; gap: 7px; min-height: 22px; padding: 0 9px 0 8px; border: 1px solid color-mix(in srgb, var(--logo) 45%, var(--logo-base)); border-radius: 5px;
+  background: var(--logo-base); color: var(--logo); font-family: var(--font-family-number); font-size: 12px; letter-spacing: -0.01em; }
+:root:root[data-finish="instrument"] .status-row .badge-ok::after { content: ""; order: -1; width: 7px; height: 7px; border-radius: 50%; background: var(--logo); box-shadow: 0 0 6px var(--logo); }
+:root:root[data-finish="instrument"]:not([data-style="glass"]):not([data-style="tiles"]) .status-row .badge-ok { padding: 0 9px 0 8px; border: 1px solid color-mix(in srgb, var(--logo) 45%, var(--logo-base)); background: var(--logo-base); color: var(--logo); font-size: 12px; min-height: 22px; }
+:root:root[data-finish="instrument"] #stand { font-variant-numeric: tabular-nums slashed-zero; }
+/* Scale: tiles carry a fine ruler at the top (in the upper padding, over no text); in style open replaces the divider line */
+:root:root[data-finish="instrument"] .tile, :root:root[data-finish="instrument"] .panel.values { background-image: var(--depth-scale); background-size: var(--depth-scale-size); background-repeat: no-repeat; background-position: 0 0, 0 0; }
+:root:root[data-finish="instrument"][data-style="glass"] .tile, :root:root[data-finish="instrument"][data-style="glass"] .panel.values { background-position: 12px 0, 12px 0; background-size: calc(100% - 24px) 9px, calc(100% - 24px) 5px; }
+:root:root[data-finish="instrument"][data-style="tiles"] .tile, :root:root[data-finish="instrument"][data-style="tiles"] .panel.values { background-position: 12px 0, 12px 0; background-size: calc(100% - 24px) 9px, calc(100% - 24px) 5px; }

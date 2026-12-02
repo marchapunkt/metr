@@ -1,0 +1,91 @@
+/* Open style (default; the glass style switches on data-style="glass"). Form language: light, large headings, pill buttons, outlined chips, no tiles,
+   lots of whitespace, one fine accent line as the only glow. Colors come from the theme variables (mqtt-themes.css, generated from the three base colors):
+   text, lines, shadows and buttons in the 30 % color, accent only for primary buttons, active entries, switches, focus. Font is local (Inter Tight), no external fonts. */
+:root:not([data-style="glass"]):not([data-style="tiles"]) {
+  --font-family-text: "Inter Tight Variable", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --radius-control: 999px; --radius-dialog: 20px; --radius-panel: 16px;
+}
+:root:not([data-style="glass"]):not([data-style="tiles"]) body { font-size: 15px; font-weight: 400; line-height: 1.55; letter-spacing: -0.005em; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--atmos); }
+
+/* Typography */
+:root:not([data-style="glass"]):not([data-style="tiles"]) h1 { font-size: clamp(34px, 6vw, 60px); font-weight: 300; line-height: 1.02; letter-spacing: -0.035em; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) h2 { font-size: 20px; font-weight: 400; line-height: 1.2; letter-spacing: -0.015em; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) h3 { font-size: 15px; font-weight: 500; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .small { font-size: 13px; letter-spacing: 0; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .page-header { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: var(--space-3); padding-top: var(--space-4); }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .app-main { gap: var(--space-6); padding-top: var(--space-6); }
+
+/* Meta line: marks in the status line as text with dot separators */
+:root:not([data-style="glass"]):not([data-style="tiles"]) .status-row { gap: 0 var(--space-3); color: var(--text-2); font-size: 14px; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .status-row > * + *::before { content: "·"; margin-right: var(--space-3); color: var(--text-2); }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .status-row .badge { background: transparent; border: 0; padding: 0; min-height: 0; color: var(--text-2); font-size: 14px; }
+
+/* Buttons: pills. Primary filled (accent), secondary outlined, header action filled in the 30 % color */
+:root:not([data-style="glass"]):not([data-style="tiles"]) .button { min-height: 40px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--edge-2); background: transparent; color: var(--text-1); font-weight: 500; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .button-primary { background: var(--accent); border-color: var(--accent-edge); color: var(--on-accent); }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .button-danger { background: var(--negative); border-color: transparent; color: var(--on-accent); }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .button-header { background: var(--text-1); border-color: var(--text-1); color: var(--base); }
+@media (hover: hover) and (pointer: fine) { :root:not([data-style="glass"]):not([data-style="tiles"]) .button-header:hover:not(:disabled) { background: var(--text-2); border-color: var(--text-2); } }
+
+/* Chips and marks: small outlined pills; period and tabs with a fine accent line */
+:root:not([data-style="glass"]):not([data-style="tiles"]) .badge { background: transparent; border: 1px solid var(--edge-2); color: var(--text-1); }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .chip { border-radius: 999px; border-color: var(--edge-2); background: transparent; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .chip[aria-pressed="true"] { background: transparent; border-color: var(--focus); }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .segment { border: 0; background: transparent; padding: 0; gap: var(--space-1); }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .segment-button { border-radius: 0; background: transparent; border-bottom: 2px solid transparent; color: var(--text-2); padding: 0 var(--space-3); }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .segment-button[aria-checked="true"] { background: transparent; color: var(--text-1); border-bottom-color: var(--focus); }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .tab { border-radius: 0; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .tab[aria-selected="true"] { border-bottom-color: var(--focus); }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .tabs { border-bottom-color: var(--edge-1); }
+
+/* Navigation (stays on the left): flat, text and icons only, active entry with an accent line */
+:root:not([data-style="glass"]):not([data-style="tiles"]) .sidebar a, :root:not([data-style="glass"]):not([data-style="tiles"]) .nav-close { border-radius: 999px; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .submenu a { border-radius: 999px; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .submenu a[aria-current="page"] { box-shadow: inset 2px 0 0 var(--focus); }
+
+/* Surfaces: no tiles; chart and dialogs softly rounded */
+:root:not([data-style="glass"]):not([data-style="tiles"]) .panel { padding-block: var(--space-5) var(--space-4); }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .chart { border-radius: 18px; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .dialog { border-radius: 20px; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .menu { border-radius: 16px; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .menu-entry { border-radius: 999px; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) input, :root:not([data-style="glass"]):not([data-style="tiles"]) select, :root:not([data-style="glass"]):not([data-style="tiles"]) textarea { border-radius: 12px; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .theme-card { border-radius: 16px; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .panel { background: transparent; border: 0; border-top: 1px solid var(--edge-1); border-radius: 0; box-shadow: none; padding-inline: 0; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .chart { background: var(--tint); }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .dialog, :root:not([data-style="glass"]):not([data-style="tiles"]) .menu, :root:not([data-style="glass"]):not([data-style="tiles"]) .notice { background: var(--base); border-color: var(--edge-1); box-shadow: var(--shadow-3); }
+@media (max-width: 640px) { :root:not([data-style="glass"]):not([data-style="tiles"]) .filter-top { background: var(--base); } }
+@media (max-width: 899px) { :root:not([data-style="glass"]):not([data-style="tiles"]) .button, :root:not([data-style="glass"]):not([data-style="tiles"]) .chip, :root:not([data-style="glass"]):not([data-style="tiles"]) .segment-button, :root:not([data-style="glass"]):not([data-style="tiles"]) .tab { min-height: 44px; } }
+
+/* Sidebar in the open style: area in the 30 % color, fully opaque; text and icons from the card set (contrast checked); menu buttons as pills (colors: --menu-* in styles.css) */
+:root:not([data-style="glass"]):not([data-style="tiles"]) .sidebar { background: var(--surface-panel); border: 0; border-radius: 0; box-shadow: none; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .submenu a[aria-current="page"] { background: transparent; color: var(--text-1); font-weight: 500; }
+@media (max-width: 899px) { :root:not([data-style="glass"]):not([data-style="tiles"]) .sidebar { border-radius: 16px 16px 0 0; } }
+
+/* Metrics in the open style: large, thin numbers without a tile, below them a small meta line "alias · yesterday 20.8 °C"; two columns on phone */
+:root:not([data-style="glass"]):not([data-style="tiles"]) .metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--space-5) var(--space-8); }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .metric { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "w" "l" "m"; column-gap: 0.45em; row-gap: 2px; align-items: baseline; padding: 0; background: transparent; border: 0; box-shadow: none; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .metric-icon { display: none; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .metric-value { font-size: clamp(36px, 4.6vw, 56px); font-weight: 300; letter-spacing: -0.035em; line-height: 1.04; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .metric-label { font-size: 13px; font-weight: 400; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .metric-meta { font-size: 13px; font-weight: 400; }
+/* Subline under the name: difference and comparison value in one line, wrapping between the two when space is short (never inside a value) */
+:root:not([data-style="glass"]):not([data-style="tiles"]) .metric-meta { display: block; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .metric-meta > span { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .metric-diff { margin-right: 0.4em; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .metric-diff + span::before { content: "· "; }
+@media (max-width: 639px) { :root:not([data-style="glass"]):not([data-style="tiles"]) .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5) var(--space-4); } :root:not([data-style="glass"]):not([data-style="tiles"]) .metric { grid-template-columns: minmax(0, 1fr); grid-template-areas: "w" "l" "m"; } :root:not([data-style="glass"]):not([data-style="tiles"]) .metric-value { font-size: 30px; white-space: normal; overflow-wrap: anywhere; } :root:not([data-style="glass"]):not([data-style="tiles"]) .metric-label, :root:not([data-style="glass"]):not([data-style="tiles"]) .metric-meta { white-space: normal; overflow: visible; } :root:not([data-style="glass"]):not([data-style="tiles"]) .metric-label + .metric-value + .metric-meta::before { content: none; } }
+
+/* Hierarchy through size and weight: labels smaller and lighter, values stronger */
+:root:not([data-style="glass"]):not([data-style="tiles"]) th { font-size: 12.5px; font-weight: 400; color: var(--text-2); }
+:root:not([data-style="glass"]):not([data-style="tiles"]) td.number { font-weight: 500; }
+:root:not([data-style="glass"]):not([data-style="tiles"]) .field > span { font-weight: 400; }
+
+/* Phone: metric subline on two lines (difference, comparison value) without separator; status line stacked without leading dot */
+@media (max-width: 639px) {
+  :root:not([data-style="glass"]):not([data-style="tiles"]) .metric-meta > span { display: block; }
+  :root:not([data-style="glass"]):not([data-style="tiles"]) .metric-diff + span::before { content: none; }
+  :root:not([data-style="glass"]):not([data-style="tiles"]) .status-row { flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+  :root:not([data-style="glass"]):not([data-style="tiles"]) .status-row > * + *::before { content: none; }
+}

@@ -20,7 +20,7 @@ Only the latest release gets security fixes. Please update first (Settings › S
 ## What is in scope
 
 - The web interface, the HTTP input, the MCP interface and the update service in this repository.
-- The install script and the Docker Compose file in `paket/`.
+- The install script and the Docker Compose file in `package/`.
 - The Home Assistant add-on in `homeassistant/`.
 
 ## Good to know

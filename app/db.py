@@ -1,4 +1,4 @@
-"""Datenbankzugriff (psycopg 3) und Schema."""
+"""Database access (psycopg 3) and schema."""
 import logging
 import os
 import pathlib
@@ -64,44 +64,44 @@ def clean_error(e: BaseException) -> str:
     return text[:300]
 
 
-def verbinden(autocommit: bool = True) -> psycopg.Connection:
+def connect(autocommit: bool = True) -> psycopg.Connection:
     return psycopg.connect(url(), autocommit=autocommit, connect_timeout=5)
 
 
-def warten(sekunden: float | None = 60) -> None:
+def wait(seconds: float | None = 60) -> None:
     """Wait until the database answers. sekunden=None: wait forever and log the reason once per change."""
     log = logging.getLogger("db")
-    ende = None if sekunden is None else time.time() + sekunden
-    zuletzt = ""
+    end_at = None if seconds is None else time.time() + seconds
+    last = ""
     while True:
         try:
-            verbinden().close()
+            connect().close()
             return
         except psycopg.OperationalError as e:
-            if ende is not None and (time.time() > ende or _connect_problem(e)[0] in ("db_auth", "db_missing")):
+            if end_at is not None and (time.time() > end_at or _connect_problem(e)[0] in ("db_auth", "db_missing")):
                 raise   # waiting does not help against a wrong password or a missing database
-            grund = clean_error(e)
-            if sekunden is None and grund != zuletzt:
-                log.warning("Waiting for the database %s: %s", target(), grund)
-                zuletzt = grund
-            time.sleep(1 if ende is not None else 5)
+            base = clean_error(e)
+            if seconds is None and base != last:
+                log.warning("Waiting for the database %s: %s", target(), base)
+                last = base
+            time.sleep(1 if end_at is not None else 5)
 
 
 def _connect_problem(e: psycopg.Error) -> tuple[str, dict]:
     text = clean_error(e)
-    ziel = target()
+    dest = target()
     if "password authentication failed" in text or "no password supplied" in text or "no pg_hba.conf entry" in text:
-        return "db_auth", {"target": ziel, "detail": text}
+        return "db_auth", {"target": dest, "detail": text}
     if "does not exist" in text and "database" in text:
-        return "db_missing", {"target": ziel}
-    return "db_unreachable", {"target": ziel, "detail": text}
+        return "db_missing", {"target": dest}
+    return "db_unreachable", {"target": dest, "detail": text}
 
 
 def check() -> tuple[str, dict] | None:
     """Start check of the database server: connection, versions, TimescaleDB, rights. Creates the extension if it is
-    missing and may be created. Returns None when all is fine, else (text key, values) for texte.t()."""
+    missing and may be created. Returns None when all is fine, else (text key, values) for i18n T()."""
     try:
-        c = verbinden()
+        c = connect()
     except psycopg.Error as e:
         return _connect_problem(e)
     except RuntimeError as e:
@@ -120,115 +120,126 @@ def check() -> tuple[str, dict] | None:
                 except psycopg.Error as e:
                     return "db_timescaledb_create", {"detail": clean_error(e)}
                 row = c.execute("SELECT extversion FROM pg_extension WHERE extname='timescaledb'").fetchone()
-            ver = row[0]
-            teile = tuple(int(x) for x in re.findall(r"\d+", ver)[:3])
-            if teile < MIN_TIMESCALEDB:
-                return "db_timescaledb_version", {"version": ver}
-            lizenz = c.execute("SELECT current_setting('timescaledb.license', true)").fetchone()[0]
-            if (lizenz or "").lower() == "apache":
+            version = row[0]
+            parts = tuple(int(x) for x in re.findall(r"\d+", version)[:3])
+            if parts < MIN_TIMESCALEDB:
+                return "db_timescaledb_version", {"version": version}
+            license = c.execute("SELECT current_setting('timescaledb.license', true)").fetchone()[0]
+            if (license or "").lower() == "apache":
                 return "db_timescaledb_apache", {}
-            eigen = c.execute("SELECT to_regclass('reihe') IS NOT NULL").fetchone()[0]
-            if not eigen and not c.execute("SELECT has_schema_privilege(current_schema(), 'CREATE')").fetchone()[0]:
+            custom = c.execute("SELECT to_regclass('series') IS NOT NULL").fetchone()[0]
+            if not custom and not c.execute("SELECT has_schema_privilege(current_schema(), 'CREATE')").fetchone()[0]:
                 return "db_no_create", {"user": c.execute("SELECT current_user").fetchone()[0]}
-            darf = c.execute("SELECT rolsuper OR rolcreaterole FROM pg_roles WHERE rolname=current_user").fetchone()[0]
-            for rolle in ("leser", "agent_schreiber"):
-                r = c.execute("SELECT shobj_description(oid, 'pg_authid') FROM pg_roles WHERE rolname=%s", (rolle,)).fetchone()
-                if r is None and not darf:
-                    return "db_roles", {"role": rolle}
+            may = c.execute("SELECT rolsuper OR rolcreaterole FROM pg_roles WHERE rolname=current_user").fetchone()[0]
+            for role in ("reader", "agent_writer"):
+                r = c.execute("SELECT shobj_description(oid, 'pg_authid') FROM pg_roles WHERE rolname=%s", (role,)).fetchone()
+                if r is None and not may:
+                    return "db_roles", {"role": role}
                 if r is not None and external() and not (r[0] or "").startswith(ROLE_COMMENT):
-                    return "db_role_foreign", {"role": rolle}
+                    return "db_role_foreign", {"role": role}
         except psycopg.Error as e:
             return "db_setup_failed", {"detail": clean_error(e)}
     return None
 
 
-def role_mark(c: psycopg.Connection, rolle: str) -> None:
+def role_mark(c: psycopg.Connection, role: str) -> None:
     """Mark a role as created by METR (see check(): foreign roles on an external server stay untouched)."""
-    c.execute(sql.SQL("COMMENT ON ROLE {} IS {}").format(sql.Identifier(rolle), sql.Literal(ROLE_COMMENT + " (created by METR)")))
+    c.execute(sql.SQL("COMMENT ON ROLE {} IS {}").format(sql.Identifier(role), sql.Literal(ROLE_COMMENT + " (created by METR)")))
 
 
-def anweisungen() -> list[str]:
-    """Anweisungen aus schema.sql; {ZEITZONE} wird durch die Zeitzone der Installation ersetzt (Tagesgrenzen der
-    Tageskennzahl). Sie gilt ab dem ersten Start; eine spätere Änderung wirkt nicht auf die bestehende Kennzahl."""
-    from .konfig import zeitzone
+def statements() -> list[str]:
+    """Statements from schema.sql; {TIMEZONE} is replaced by the installation's time zone (day boundaries of the
+    daily metric). It applies from the first start; a later change does not affect the existing metric."""
+    from .config import timezone
     from zoneinfo import ZoneInfo
-    zone = zeitzone()
-    ZoneInfo(zone)   # ungültige Zeitzone: Fehler beim Start statt falscher Kennzahlen
-    teile, aktuell = [], []
-    for zeile in SCHEMA.read_text().replace("{ZEITZONE}", zone.replace("'", "")).splitlines():
-        if zeile.strip() == "-- ---":
-            teile.append("\n".join(aktuell))
-            aktuell = []
+    zone = timezone()
+    ZoneInfo(zone)   # invalid time zone: error at start instead of wrong metrics
+    parts, current = [], []
+    for row in SCHEMA.read_text().replace("{TIMEZONE}", zone.replace("'", "")).splitlines():
+        if row.strip() == "-- ---":
+            parts.append("\n".join(current))
+            current = []
         else:
-            aktuell.append(zeile)
-    teile.append("\n".join(aktuell))
-    return [t.strip() for t in teile if t.strip() and not all(
+            current.append(row)
+    parts.append("\n".join(current))
+    return [t.strip() for t in parts if t.strip() and not all(
         l.startswith("--") or not l.strip() for l in t.splitlines())]
 
 
-def anwenden(leser_passwort: str | None = None, agent_passwort: str | None = None) -> None:
-    """Schema anlegen (autocommit, wegen fortlaufender Aggregate) und Rollen einrichten.
-    agent_passwort: ohne Angabe aus METR_AGENT_PASSWORD (ohne beides bleibt die Agenten-Rolle ohne Anmeldung)."""
-    with verbinden() as c:
-        for a in anweisungen():
+def apply(reader_password: str | None = None, agent_password: str | None = None) -> None:
+    """Create the schema (autocommit, because of continuous aggregates) and set up roles.
+    agent_password: if omitted, taken from METR_AGENT_PASSWORD (with neither, the agent role has no login)."""
+    with connect() as c:
+        _legacy(c)
+        for a in statements():
             c.execute(a)
-        _migration_abschliessen(c)
-        _rollen(c, leser_passwort)
-        from . import rollen
-        rollen.agent_einrichten(c, agent_passwort or os.environ.get("METR_AGENT_PASSWORD"))
+        _finish_migration(c)
+        _roles(c, reader_password)
+        from . import roles
+        roles.set_up_agent(c, agent_password or os.environ.get("METR_AGENT_PASSWORD"))
 
 
-def _migration_abschliessen(c: psycopg.Connection) -> None:
-    """Nach dem Umstieg auf zeitgewichtete Kennzahlen (schema.sql, Migration) einmalig alle Kennzahlen aus
-    den vorhandenen Rohwerten neu berechnen. Auffrischen geht nicht in einer Transaktion, daher hier und nicht im Schema.
-    Fenster bis eine Stunde vor jetzt (wie die Richtlinie); die laufende Stunde rechnet die Echtzeit-Abfrage."""
-    offen = c.execute("SELECT 1 FROM migration WHERE name='kennzahl_zeitmittel_auffrischen' AND erledigt IS NULL").fetchone()
-    if not offen:
+def _legacy(c: psycopg.Connection) -> None:
+    """Installations from before the English rename (12/2026) still have the old database names. The migration module exists
+    only where such an installation can exist; without it there is nothing to do."""
+    try:
+        from . import legacy_rename
+    except ImportError:
         return
-    ende = c.execute("SELECT now() - interval '1 hour'").fetchone()[0]
-    for v in ("kennzahl_stunde", "kennzahl_tag"):
-        for versuch in range(10):   # ein Timescale-Hintergrundjob kann gleichzeitig sperren
+    legacy_rename.migrate_database(c, own_server=not external(), role_comment=ROLE_COMMENT)
+
+
+def _finish_migration(c: psycopg.Connection) -> None:
+    """After the switch to time-weighted metrics (schema.sql, migration), recompute all metrics once from
+    the existing raw values. Refreshing cannot run in a transaction, hence here and not in the schema.
+    Window up to one hour before now (like the policy); the real-time query computes the current hour."""
+    open = c.execute("SELECT 1 FROM migration WHERE name='metrics_time_weighted_refresh' AND done IS NULL").fetchone()
+    if not open:
+        return
+    end_at = c.execute("SELECT now() - interval '1 hour'").fetchone()[0]
+    for v in ("metrics_hourly", "metrics_daily"):
+        for attempt in range(10):   # a Timescale background job may hold a lock at the same time
             try:
-                c.execute(f"CALL refresh_continuous_aggregate('{v}', NULL, %s::timestamptz)", (ende,))
+                c.execute(f"CALL refresh_continuous_aggregate('{v}', NULL, %s::timestamptz)", (end_at,))
                 break
             except (psycopg.errors.LockNotAvailable, psycopg.errors.InternalError_):
-                if versuch == 9:
+                if attempt == 9:
                     raise
                 time.sleep(2)
-    c.execute("UPDATE migration SET erledigt = now() WHERE name='kennzahl_zeitmittel_auffrischen'")
+    c.execute("UPDATE migration SET done = now() WHERE name='metrics_time_weighted_refresh'")
 
 
-def _rollen(c: psycopg.Connection, leser_passwort: str | None) -> None:
-    # Nur-Lese-Rolle für den MCP: SELECT auf Reihen, Werte, Kennzahlen; nie auf Zugangsdaten.
-    if not c.execute("SELECT 1 FROM pg_roles WHERE rolname='leser'").fetchone():
-        c.execute("CREATE ROLE leser NOLOGIN")
-        role_mark(c, "leser")
-    if leser_passwort:
-        c.execute(sql.SQL("ALTER ROLE leser LOGIN PASSWORD {}").format(sql.Literal(leser_passwort)))
-    c.execute("GRANT SELECT ON reihe, messwert, kennzahl_stunde, kennzahl_tag TO leser")
-    # Broker: nur Id und Name, nie Benutzer oder Passwort-Spalte.
-    c.execute("GRANT SELECT (id, name, typ) ON broker TO leser")
+def _roles(c: psycopg.Connection, reader_password: str | None) -> None:
+    # Read-only role for the MCP: SELECT on series, values, metrics; never on credentials.
+    if not c.execute("SELECT 1 FROM pg_roles WHERE rolname='reader'").fetchone():
+        c.execute("CREATE ROLE reader NOLOGIN")
+        role_mark(c, "reader")
+    if reader_password:
+        c.execute(sql.SQL("ALTER ROLE reader LOGIN PASSWORD {}").format(sql.Literal(reader_password)))
+    c.execute("GRANT SELECT ON series, reading, metrics_hourly, metrics_daily TO reader")
+    # Broker: only id and name, never the user or password column.
+    c.execute("GRANT SELECT (id, name, type) ON broker TO reader")
 
 
-def zuruecksetzen() -> None:
-    """Nur für Tests: alle Objekte entfernen. Hintergrundjobs von Timescale können gleichzeitig sperren
-    ("tuple concurrently deleted", Sperrzeit), dann bis zu 5-mal erneut versuchen."""
+def reset() -> None:
+    """Tests only: remove all objects. Timescale background jobs may hold locks at the same time
+    ("tuple concurrently deleted", lock time); then retry up to 5 times."""
     import time
-    for versuch in range(5):
+    for attempt in range(5):
         try:
-            with verbinden() as c:
-                for v in ("kennzahl_tag", "kennzahl_stunde"):
+            with connect() as c:
+                for v in ("metrics_daily", "metrics_hourly"):
                     c.execute(f"DROP MATERIALIZED VIEW IF EXISTS {v} CASCADE")
-                c.execute("DROP TABLE IF EXISTS topic_baum, messwert, reihe, auswahl, eingang_name, broker, dashboard, ereignis, "
-                          "sitzung, benutzer, einstellung, migration, kennzahl_stunde_archiv, kennzahl_tag_archiv CASCADE")
+                c.execute("DROP TABLE IF EXISTS topic_tree, reading, series, selection, ingest_name, broker, dashboard, event, "
+                          "session, app_user, setting, migration, metrics_hourly_archive, metrics_daily_archive CASCADE")
             return
         except (psycopg.errors.InternalError_, psycopg.errors.LockNotAvailable, psycopg.errors.DeadlockDetected):
-            if versuch == 4:
+            if attempt == 4:
                 raise
             time.sleep(1)
 
 
-def ereignis(c: psycopg.Connection, art: str, text: str = "", broker_id: int | None = None, zeit=None) -> None:
-    """zeit: Zeitpunkt des Ereignisses (Erkennung); ohne Angabe schreibt die Datenbank now()."""
-    c.execute("INSERT INTO ereignis (zeit, art, text, broker_id) VALUES (COALESCE(%s, now()),%s,%s,%s)",
-              (zeit, art, text, broker_id))
+def event(c: psycopg.Connection, kind: str, text: str = "", broker_id: int | None = None, time=None) -> None:
+    """time: time of the event (detection); if omitted, the database writes now()."""
+    c.execute("INSERT INTO event (time, kind, text, broker_id) VALUES (COALESCE(%s, now()),%s,%s,%s)",
+              (time, kind, text, broker_id))

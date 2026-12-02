@@ -1,296 +1,296 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { holen, senden } from "./api";
-import { STILE, WIRKUNGEN, setzeWirkung, eigenesCss, eigenesTheme, istFest, setzeEigene, setzeInstallationsStandard, setzeStil, setzeTheme, themeWiederherstellen, useDarstellung, zeigeVorschau, type EigenesTheme } from "./darstellung";
-import { ALLE_PALETTEN, EBENEN, GRUPPEN, exportText, farbfelder, importText, neueId, normHex, pruefe, tausche, verteilungen, type Ebene, type Farben, type Palette } from "./designer";
-import { gehe } from "./router";
+import { get, send } from "./api";
+import { STYLES, FINISHES, setFinish, customCss, customTheme, isFixed, setCustom, setInstallationDefault, setStyle, setTheme, themeRestore, useAppearance, showPreview, type CustomTheme } from "./appearance";
+import { ALL_PALETTES, LAYERS, GROUPS, exportText, colorSwatches, importText, newId, normHex, check, swap, distributions, type Level, type Colors, type Palette } from "./designer";
+import { walk } from "./router";
 import { useStore } from "./store";
-import { T, TEXTE } from "./texte";
+import { T, I18N } from "./i18n";
 import { Dialog } from "./ui";
-import { zahl } from "./zeit";
+import { number } from "./time";
 
-const t = TEXTE.designer;
-export interface DarstellungApi { standard: string; stil: string; wirkung?: string; eigene: EigenesTheme[] }
-const METR = GRUPPEN[0].paletten;
+const t = I18N.designer;
+export interface AppearanceApi { defaultValue: string; style: string; finish?: string; customThemes: CustomTheme[] }
+const METR = GROUPS[0].palettes;
 
-/** Startfarben: das bearbeitete eigene Theme, sonst das gerade aktive Theme (feste aus der Gruppe METR) */
-function startFarben(id: string | undefined, aktiv: string): Farben {
-  const e = (id && eigenesTheme(id)) || (!istFest(aktiv) ? eigenesTheme(aktiv) : undefined);
-  if (e) return { grund: e.grund, karte: e.karte, akzent: e.akzent };
-  const p = METR.find((x) => x.id === aktiv) ?? METR[0];
-  return { grund: p.farben[0], karte: p.farben[1], akzent: p.farben[2] };
+/** Start colors: the custom theme being edited, otherwise the currently active theme (built-in ones from the group METR) */
+function startColors(id: string | undefined, active: string): Colors {
+  const e = (id && customTheme(id)) || (!isFixed(active) ? customTheme(active) : undefined);
+  if (e) return { base: e.base, card: e.card, accent: e.accent };
+  const p = METR.find((x) => x.id === active) ?? METR[0];
+  return { base: p.colors[0], card: p.colors[1], accent: p.colors[2] };
 }
 
-export function DesignerSeite({ id }: { id?: string }) {
-  const { melde, fehler } = useStore();
-  const { aktiv, stil, wirkung, eigene } = useDarstellung();
-  const [bearbeitet, setBearbeitet] = useState<string | null>(id && eigenesTheme(id) ? id : null);
-  const [farben, setFarben] = useState<Farben>(() => startFarben(id, aktiv));
-  const [name, setName] = useState(() => (id && eigenesTheme(id)?.name) || t.nameStandard(eigene.length + 1));
-  const [gespeichert, setGespeichert] = useState(() => (id && eigenesTheme(id) ? JSON.stringify({ name: eigenesTheme(id)!.name, ...startFarben(id, aktiv) }) : ""));
-  const [offen, setOffen] = useState<Ebene | null>(null);
-  const [gruppe, setGruppe] = useState("metr");
+export function DesignerPage({ id }: { id?: string }) {
+  const { report, error } = useStore();
+  const { active, style, finish, customThemes } = useAppearance();
+  const [edited, setEdited] = useState<string | null>(id && customTheme(id) ? id : null);
+  const [colors, setColors] = useState<Colors>(() => startColors(id, active));
+  const [name, setName] = useState(() => (id && customTheme(id)?.name) || t.nameStandard(customThemes.length + 1));
+  const [saved, setSaved] = useState(() => (id && customTheme(id) ? JSON.stringify({ name: customTheme(id)!.name, ...startColors(id, active) }) : ""));
+  const [open, setOpen] = useState<Level | null>(null);
+  const [group, setGroup] = useState("metr");
   const [palette, setPalette] = useState<Palette | null>(null);
-  const [laeuft, setLaeuft] = useState(false);
+  const [running, setRunning] = useState(false);
   const [dialog, setDialog] = useState<null | "export" | "import">(null);
-  const [importWert, setImportWert] = useState("");
-  const [importFehler, setImportFehler] = useState(false);
+  const [importValue, setImportValue] = useState("");
+  const [importError, setImportError] = useState(false);
 
-  // Liste frisch vom Server; ein bearbeitetes Theme, das erst jetzt bekannt ist, in den Designer laden
+  // List fresh from the server; load an edited theme that only becomes known now into the designer
   useEffect(() => {
-    holen<DarstellungApi>("/api/darstellung").then((d) => {
-      setzeEigene(d.eigene); setzeInstallationsStandard(d.standard);
-      const e = id ? d.eigene.find((x) => x.id === id) : undefined;
-      if (e && !bearbeitet) { setBearbeitet(e.id); setName(e.name); const f = { grund: e.grund, karte: e.karte, akzent: e.akzent }; setFarben(f); setGespeichert(JSON.stringify({ name: e.name, ...f })); }
-    }).catch(() => { /* eingebettete Liste gilt */ });
+    get<AppearanceApi>("/api/appearance").then((d) => {
+      setCustom(d.customThemes); setInstallationDefault(d.defaultValue);
+      const e = id ? d.customThemes.find((x) => x.id === id) : undefined;
+      if (e && !edited) { setEdited(e.id); setName(e.name); const f = { base: e.base, card: e.card, accent: e.accent }; setColors(f); setSaved(JSON.stringify({ name: e.name, ...f })); }
+    }).catch(() => { /* embedded list applies */ });
   }, [id]);  // eslint-disable-line react-hooks/exhaustive-deps
-  // Live-Vorschau auf der ganzen Oberfläche; beim Verlassen gilt wieder die Wahl des Browsers oder der Standard
-  useEffect(() => { zeigeVorschau(farben); }, [farben]);
-  useEffect(() => () => themeWiederherstellen(), []);
+  // Live preview on the whole UI; on leaving, the browser's choice or the default applies again
+  useEffect(() => { showPreview(colors); }, [colors]);
+  useEffect(() => () => themeRestore(), []);
 
-  const { pruefungen, erg } = useMemo(() => pruefe(farben), [farben]);
-  const geaendert = JSON.stringify({ name: name.trim(), ...farben }) !== gespeichert;
-  const setze = (e: Ebene, f: string) => setFarben((x) => ({ ...x, [e]: f.toUpperCase() }));
-  const alternativen = useMemo(() => (palette ? verteilungen(palette) : []), [palette]);
+  const { checks, erg } = useMemo(() => check(colors), [colors]);
+  const updated = JSON.stringify({ name: name.trim(), ...colors }) !== saved;
+  const set = (e: Level, f: string) => setColors((x) => ({ ...x, [e]: f.toUpperCase() }));
+  const alternatives = useMemo(() => (palette ? distributions(palette) : []), [palette]);
 
-  const speichern = async () => {
+  const save = async () => {
     const n = name.replace(/\s+/g, " ").trim();
-    if (!n) { fehler(new Error(t.nameLaenge)); return; }
-    setLaeuft(true);
+    if (!n) { error(new Error(t.nameLength)); return; }
+    setRunning(true);
     try {
-      const tid = bearbeitet ?? neueId(), css = eigenesCss(tid, farben);
-      if (bearbeitet) await senden("PATCH", `/api/darstellung/eigene/${tid}`, { name: n, ...farben, css });
-      else await senden("POST", "/api/darstellung/eigene", { id: tid, name: n, ...farben, css });
-      const d = await holen<DarstellungApi>("/api/darstellung");
-      setzeEigene(d.eigene); setzeTheme(tid); zeigeVorschau(farben);
-      setBearbeitet(tid); setName(n); setGespeichert(JSON.stringify({ name: n, ...farben }));
-      history.replaceState(null, "", "#/settings/darstellung/designer/" + tid);
-      melde(t.gespeichert(n));
-    } catch (e) { fehler(e); } finally { setLaeuft(false); }
+      const tid = edited ?? newId(), css = customCss(tid, colors);
+      if (edited) await send("PATCH", `/api/appearance/customThemes/${tid}`, { name: n, ...colors, css });
+      else await send("POST", "/api/appearance/customThemes", { id: tid, name: n, ...colors, css });
+      const d = await get<AppearanceApi>("/api/appearance");
+      setCustom(d.customThemes); setTheme(tid); showPreview(colors);
+      setEdited(tid); setName(n); setSaved(JSON.stringify({ name: n, ...colors }));
+      history.replaceState(null, "", "#/settings/appearance/designer/" + tid);
+      report(t.saved(n));
+    } catch (e) { error(e); } finally { setRunning(false); }
   };
-  const alsStandard = async () => {
-    if (!bearbeitet) return;
-    setLaeuft(true);
-    try { const d = await senden<DarstellungApi>("PUT", "/api/darstellung", { standard: bearbeitet }); setzeInstallationsStandard(d.standard); melde(t.standardGesetzt(name.trim())); }
-    catch (e) { fehler(e); } finally { setLaeuft(false); }
+  const asDefault = async () => {
+    if (!edited) return;
+    setRunning(true);
+    try { const d = await send<AppearanceApi>("PUT", "/api/appearance", { defaultValue: edited }); setInstallationDefault(d.defaultValue); report(t.defaultSet(name.trim())); }
+    catch (e) { error(e); } finally { setRunning(false); }
   };
-  const importieren = () => {
-    const r = importText(importWert);
-    if (!r) { setImportFehler(true); return; }
-    setFarben(r.farben); setName(r.name || t.nameStandard(eigene.length + 1)); setBearbeitet(null); setGespeichert(""); setPalette(null);
-    history.replaceState(null, "", "#/settings/darstellung/designer");
-    setDialog(null); setImportWert(""); setImportFehler(false); melde(t.importOk(r.name || t.titel));
+  const runImport = () => {
+    const r = importText(importValue);
+    if (!r) { setImportError(true); return; }
+    setColors(r.colors); setName(r.name || t.nameStandard(customThemes.length + 1)); setEdited(null); setSaved(""); setPalette(null);
+    history.replaceState(null, "", "#/settings/appearance/designer");
+    setDialog(null); setImportValue(""); setImportError(false); report(t.importOk(r.name || t.title));
   };
 
   return (
-    <section className="panel designer" aria-labelledby="designer-titel">
-      <div className="panel-kopf">
+    <section className="panel designer" aria-labelledby="designer-title">
+      <div className="panel-header">
         <div>
-          <p className="klein krume"><a href="#/settings/darstellung">{t.krume}</a> › {t.titel}</p>
-          <h2 id="designer-titel">{t.titel}</h2>
+          <p className="small breadcrumb"><a href="#/settings/appearance">{t.breadcrumb}</a> › {t.title}</p>
+          <h2 id="designer-title">{t.title}</h2>
         </div>
-        <button type="button" className="knopf" onClick={() => gehe("settings/darstellung")}>{t.zurueck}</button>
+        <button type="button" className="button" onClick={() => walk("settings/appearance")}>{t.back}</button>
       </div>
-      <p className="klein">{t.erklaerung}</p>
-      <p className="klein" data-designer-stand>{bearbeitet ? t.bearbeitet(name) : t.neu}</p>
-      <div className="designer-raster">
-        <div className="designer-spalte">
-          <label className="feld"><span>{t.name}</span><input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} data-designer-name /></label>
-          <h3>{t.ebenenTitel}</h3>
-          <div className="ebenen">
-            {EBENEN.map((e) => <EbenenWahl key={e} ebene={e} wert={farben[e]} setze={(f) => setze(e, f)} offen={offen === e} umschalten={() => setOffen((o) => (o === e ? null : e))} gruppe={gruppe} setGruppe={setGruppe} />)}
+      <p className="small">{t.explanation}</p>
+      <p className="small" data-designer-state>{edited ? t.edited(name) : t.newValue}</p>
+      <div className="designer-interval">
+        <div className="designer-column">
+          <label className="field"><span>{t.name}</span><input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} data-designer-name /></label>
+          <h3>{t.layersTitle}</h3>
+          <div className="layers">
+            {LAYERS.map((e) => <LayersChoice key={e} level={e} value={colors[e]} set={(f) => set(e, f)} open={open === e} toggle={() => setOpen((o) => (o === e ? null : e))} group={group} setGroup={setGroup} />)}
           </div>
-          <h3 id="palette-titel">{t.paletteTitel}</h3>
-          <p className="klein">{t.paletteErklaerung}</p>
-          <label className="feld feld-gruppe"><span>{t.gruppe}</span>
-            <select value={gruppe} onChange={(e) => setGruppe(e.target.value)} data-palette-gruppe>
-              <option value="">{t.alleGruppen}</option>
-              {GRUPPEN.map((g) => <option key={g.id} value={g.id}>{t.gruppen[g.id] ?? g.id}</option>)}
+          <h3 id="palette-title">{t.paletteTitle}</h3>
+          <p className="small">{t.paletteExplanation}</p>
+          <label className="field field-group"><span>{t.group}</span>
+            <select value={group} onChange={(e) => setGroup(e.target.value)} data-palette-group>
+              <option value="">{t.allGroups}</option>
+              {GROUPS.map((g) => <option key={g.id} value={g.id}>{t.groups[g.id] ?? g.id}</option>)}
             </select>
           </label>
-          <ul className="paletten-liste" aria-labelledby="palette-titel">
-            {GRUPPEN.filter((g) => !gruppe || g.id === gruppe).flatMap((g) => g.paletten).map((p) => (
+          <ul className="palettes-items" aria-labelledby="palette-title">
+            {GROUPS.filter((g) => !group || g.id === group).flatMap((g) => g.palettes).map((p) => (
               <li key={p.id}>
-                <button type="button" className="paletten-knopf" data-palette={p.id} aria-pressed={palette?.id === p.id} aria-label={t.palette(TEXTE.paletten[p.id] ?? p.name)}
-                  onClick={() => { setPalette(p); setFarben(verteilungen(p)[0]); }}>
-                  <span className="paletten-muster" aria-hidden="true">{p.farben.map((f, i) => <i key={i} style={{ background: f }} />)}</span>
-                  <span className="paletten-name">{TEXTE.paletten[p.id] ?? p.name}</span>
+                <button type="button" className="palettes-button" data-palette={p.id} aria-pressed={palette?.id === p.id} aria-label={t.palette(I18N.palettes[p.id] ?? p.name)}
+                  onClick={() => { setPalette(p); setColors(distributions(p)[0]); }}>
+                  <span className="palettes-pattern" aria-hidden="true">{p.colors.map((f, i) => <i key={i} style={{ background: f }} />)}</span>
+                  <span className="palettes-name">{I18N.palettes[p.id] ?? p.name}</span>
                 </button>
               </li>
             ))}
           </ul>
           {palette && (
-            <div className="alternativen" role="group" aria-labelledby="alt-titel">
-              <h4 id="alt-titel">{t.alternativen}</h4>
-              <div className="alternativen-liste">
-                {alternativen.map((v, i) => {
-                  const an = v.grund === farben.grund && v.karte === farben.karte && v.akzent === farben.akzent;
+            <div className="alternatives" role="group" aria-labelledby="alt-title">
+              <h4 id="alt-title">{t.alternatives}</h4>
+              <div className="alternatives-items">
+                {alternatives.map((v, i) => {
+                  const an = v.base === colors.base && v.card === colors.card && v.accent === colors.accent;
                   return (
-                    <button key={i} type="button" className="alternative" data-alternative={i} aria-pressed={an} aria-label={t.alternative(v.grund, v.karte, v.akzent)} onClick={() => setFarben(v)}>
-                      <span className="theme-muster" aria-hidden="true"><i style={{ background: v.grund }} /><i style={{ background: v.karte }} /><i style={{ background: v.akzent }} /></span>
+                    <button key={i} type="button" className="alternative" data-alternative={i} aria-pressed={an} aria-label={t.alternative(v.base, v.card, v.accent)} onClick={() => setColors(v)}>
+                      <span className="theme-pattern" aria-hidden="true"><i style={{ background: v.base }} /><i style={{ background: v.card }} /><i style={{ background: v.accent }} /></span>
                     </button>
                   );
                 })}
               </div>
             </div>
           )}
-          <div><button type="button" className="knopf" data-tauschen onClick={() => setFarben(tausche)}>{t.tauschen}</button></div>
+          <div><button type="button" className="button" data-swap onClick={() => setColors(swap)}>{t.swap}</button></div>
         </div>
 
-        <div className="designer-spalte">
-          <h3 id="dstil-titel">{t.stilTitel}</h3>
-          <div className="segment" role="radiogroup" aria-labelledby="dstil-titel">
-            {STILE.map((s) => <button key={s} type="button" role="radio" className="segment-knopf" aria-checked={stil === s} data-designer-stil={s} onClick={() => setzeStil(s)}>{TEXTE.darstellung.stile[s].name}</button>)}
+        <div className="designer-column">
+          <h3 id="dstil-title">{t.styleTitle}</h3>
+          <div className="segment" role="radiogroup" aria-labelledby="dstil-title">
+            {STYLES.map((s) => <button key={s} type="button" role="radio" className="segment-button" aria-checked={style === s} data-designer-style={s} onClick={() => setStyle(s)}>{I18N.appearance.styles[s].name}</button>)}
           </div>
-          <h3 id="dwirkung-titel">{t.wirkungTitel}</h3>
-          <div className="segment" role="radiogroup" aria-labelledby="dwirkung-titel">
-            {WIRKUNGEN.map((w) => <button key={w} type="button" role="radio" className="segment-knopf" aria-checked={wirkung === w} data-designer-wirkung={w} onClick={() => setzeWirkung(w)}>{TEXTE.darstellung.wirkungen[w].name}</button>)}
+          <h3 id="dwirkung-title">{t.finishTitle}</h3>
+          <div className="segment" role="radiogroup" aria-labelledby="dwirkung-title">
+            {FINISHES.map((w) => <button key={w} type="button" role="radio" className="segment-button" aria-checked={finish === w} data-designer-finish={w} onClick={() => setFinish(w)}>{I18N.appearance.finishes[w].name}</button>)}
           </div>
-          <Vorschau />
-          <h3>{t.lesbarTitel}</h3>
-          <ul className="ampel-liste" data-lesbarkeit>
-            {pruefungen.map((p) => {
-              const tx = t.pruefungen[p.id], erkl = p.id === "text" ? t.erklaerungText : p.id === "akzentText" ? t.erklaerungAkzent : t.erklaerungRand;
+          <Preview />
+          <h3>{t.legibleTitle}</h3>
+          <ul className="rating-items" data-legibility>
+            {checks.map((p) => {
+              const tx = t.checks[p.id], expl = p.id === "text" ? t.explanationText : p.id === "accentTextCheck" ? t.explanationAccent : t.explanationBorder;
               return (
-                <li key={p.id} className="ampel-zeile" data-pruefung={p.id} data-ampel={p.ampel}>
-                  <span className="ampel-punkt" data-ampel={p.ampel} aria-hidden="true" />
-                  <span className="ampel-text"><strong>{tx.name}</strong> <span className="klein">{tx.was}</span><br />
-                    <span className="klein">{t.ampel[p.ampel]} · {t.kontrast(zahl(p.k), zahl(p.ziel))}</span>
-                    {p.ampel !== "gut" && <><br /><span className="klein">{erkl(zahl(p.ziel))}</span></>}
-                    {p.ampel !== "gut" && !p.vorschlag && <><br /><span className="klein">{t.nichtErreichbar}</span></>}
+                <li key={p.id} className="rating-row" data-checkResult={p.id} data-rating={p.rating}>
+                  <span className="rating-point" data-rating={p.rating} aria-hidden="true" />
+                  <span className="rating-text"><strong>{tx.name}</strong> <span className="small">{tx.was}</span><br />
+                    <span className="small">{t.rating[p.rating]} · {t.contrast(number(p.k), number(p.target))}</span>
+                    {p.rating !== "good" && <><br /><span className="small">{expl(number(p.target))}</span></>}
+                    {p.rating !== "good" && !p.suggestion && <><br /><span className="small">{t.notReachable}</span></>}
                   </span>
-                  {p.ampel !== "gut" && p.vorschlag && (
-                    <button type="button" className="knopf" data-lesbar={p.id} onClick={() => { setze(p.ebene, p.vorschlag!); melde(t.lesbarGemacht(t.ebenen[p.ebene].name, p.vorschlag!)); }}>{t.lesbarMachen}</button>
+                  {p.rating !== "good" && p.suggestion && (
+                    <button type="button" className="button" data-legible={p.id} onClick={() => { set(p.level, p.suggestion!); report(t.madeLegible(t.layers[p.level].name, p.suggestion!)); }}>{t.makeLegible}</button>
                   )}
                 </li>
               );
             })}
           </ul>
-          {pruefungen.every((p) => p.ampel === "gut") && <p className="klein" data-lesbar-alles>{t.lesbarAlles}</p>}
-          {erg.fehler.length > 0 && <p className="klein">{t.offen(erg.fehler.join(", "))}</p>}
-          <div className="theme-aktion">
-            <button type="button" className="knopf knopf-primaer" disabled={laeuft || !geaendert} data-designer-speichern onClick={() => void speichern()}>{t.speichern}</button>
-            <button type="button" className="knopf" disabled={laeuft || !bearbeitet || geaendert} title={!bearbeitet || geaendert ? t.erstSpeichern : undefined} data-designer-standard onClick={() => void alsStandard()}>{t.alsStandard}</button>
-            <button type="button" className="knopf" onClick={() => setDialog("export")}>{t.exportieren}</button>
-            <button type="button" className="knopf" onClick={() => { setImportFehler(false); setDialog("import"); }}>{t.importieren}</button>
+          {checks.every((p) => p.rating === "good") && <p className="small" data-legible-everything>{t.legibleAll}</p>}
+          {erg.error.length > 0 && <p className="small">{t.open(erg.error.join(", "))}</p>}
+          <div className="theme-action">
+            <button type="button" className="button button-primary" disabled={running || !updated} data-designer-save onClick={() => void save()}>{t.save}</button>
+            <button type="button" className="button" disabled={running || !edited || updated} title={!edited || updated ? t.saveFirst : undefined} data-designer-default onClick={() => void asDefault()}>{t.asDefault}</button>
+            <button type="button" className="button" onClick={() => setDialog("export")}>{t.export}</button>
+            <button type="button" className="button" onClick={() => { setImportError(false); setDialog("import"); }}>{t.runImport}</button>
           </div>
         </div>
       </div>
-      <Dialog titel={t.exportTitel} offen={dialog === "export"} zu={() => setDialog(null)}
-        aktionen={<><button type="button" className="knopf" onClick={() => setDialog(null)}>{TEXTE.darstellung.abbrechen}</button>
-          <button type="button" className="knopf knopf-primaer" onClick={() => { void navigator.clipboard?.writeText(exportText(name.trim(), farben)).then(() => melde(T.kopiert), () => { /* ohne Zwischenablage: Text markieren */ }); }}>{T.kopieren}</button></>}>
-        <p className="klein">{t.exportHinweis}</p>
-        <textarea readOnly rows={4} value={exportText(name.trim(), farben)} aria-label={t.exportTitel} data-export-text onFocus={(e) => e.currentTarget.select()} />
+      <Dialog title={t.exportTitle} open={dialog === "export"} close={() => setDialog(null)}
+        actions={<><button type="button" className="button" onClick={() => setDialog(null)}>{I18N.appearance.cancel}</button>
+          <button type="button" className="button button-primary" onClick={() => { void navigator.clipboard?.writeText(exportText(name.trim(), colors)).then(() => report(T.copied), () => { /* without clipboard: select the text */ }); }}>{T.copy}</button></>}>
+        <p className="small">{t.exportHint}</p>
+        <textarea readOnly rows={4} value={exportText(name.trim(), colors)} aria-label={t.exportTitle} data-export-text onFocus={(e) => e.currentTarget.select()} />
       </Dialog>
-      <Dialog titel={t.importTitel} offen={dialog === "import"} zu={() => setDialog(null)}
-        aktionen={<><button type="button" className="knopf" onClick={() => setDialog(null)}>{TEXTE.darstellung.abbrechen}</button>
-          <button type="button" className="knopf knopf-primaer" data-import-ok onClick={importieren}>{t.uebernehmen}</button></>}>
-        <label className="feld"><span>{t.importText}</span>
-          <textarea rows={4} value={importWert} aria-invalid={importFehler} aria-describedby="import-hinweis" onChange={(e) => { setImportWert(e.target.value); setImportFehler(false); }} data-import-text />
+      <Dialog title={t.importTitle} open={dialog === "import"} close={() => setDialog(null)}
+        actions={<><button type="button" className="button" onClick={() => setDialog(null)}>{I18N.appearance.cancel}</button>
+          <button type="button" className="button button-primary" data-import-ok onClick={runImport}>{t.apply}</button></>}>
+        <label className="field"><span>{t.importText}</span>
+          <textarea rows={4} value={importValue} aria-invalid={importError} aria-describedby="import-hint" onChange={(e) => { setImportValue(e.target.value); setImportError(false); }} data-import-text />
         </label>
-        <p id="import-hinweis" className={importFehler ? "fehlertext" : "klein"}>{importFehler ? t.importFalsch : t.importHinweis}</p>
+        <p id="import-hint" className={importError ? "error-text" : "small"}>{importError ? t.importWrong : t.importHint}</p>
       </Dialog>
     </section>
   );
 }
 
-/** Farbwähler einer Ebene: aktuelle Farbe, Hex-Eingabe und aufklappbare Farbfelder aus den Paletten (Gruppe filterbar). */
-function EbenenWahl({ ebene, wert, setze, offen, umschalten, gruppe, setGruppe }: { ebene: Ebene; wert: string; setze: (f: string) => void; offen: boolean; umschalten: () => void; gruppe: string; setGruppe: (g: string) => void }) {
-  const e = t.ebenen[ebene];
+/** Color picker of a layer: current color, hex input and expandable color fields from the palettes (group filterable). */
+function LayersChoice({ level, value, set, open, toggle, group, setGroup }: { level: Level; value: string; set: (f: string) => void; open: boolean; toggle: () => void; group: string; setGroup: (g: string) => void }) {
+  const e = t.layers[level];
   // The field text is derived from the state (`wert`) in the same render. Only text the user is typing is kept as a draft,
-  // bound to the value it was typed against; as soon as `wert` changes from outside (palette, swap, swatch, colour picker)
+  // bound to the value it was typed against; as soon as `value` changes from outside (palette, swap, swatch, colour picker)
   // the draft no longer applies. No effect copies the state into the field, so the field cannot lag behind
   // or overwrite a newer value with an older one. While the field has focus the draft always stays (typing is not disturbed).
-  const [entwurf, setEntwurf] = useState<{ text: string; fuer: string } | null>(null);
-  const [fokus, setFokus] = useState(false);
-  const roh = entwurf && (fokus || entwurf.fuer === wert) ? entwurf.text : wert;
-  const falsch = roh.trim() !== "" && normHex(roh) === null;
-  const eigen = !ALLE_PALETTEN.some((p) => p.farben.some((f) => f.toUpperCase() === wert.toUpperCase()));
-  const hexId = `ebene-${ebene}-hex`, hexInfo = `ebene-${ebene}-hex-info`;
-  const uebernehmen = () => { const n = normHex(roh); if (n) { setze(n); setEntwurf(null); } };
-  const feldId = `ebene-${ebene}-felder`;
+  const [draft, setDraft] = useState<{ text: string; forValue: string } | null>(null);
+  const [focus, setFocus] = useState(false);
+  const raw = draft && (focus || draft.forValue === value) ? draft.text : value;
+  const wrong = raw.trim() !== "" && normHex(raw) === null;
+  const custom = !ALL_PALETTES.some((p) => p.colors.some((f) => f.toUpperCase() === value.toUpperCase()));
+  const hexId = `level-${level}-hex`, hexInfo = `level-${level}-hex-info`;
+  const apply = () => { const n = normHex(raw); if (n) { set(n); setDraft(null); } };
+  const fieldId = `level-${level}-fields`;
   return (
-    <div className="ebene" data-ebene={ebene}>
-      <div className="ebene-kopf">
-        <span className="ebene-muster" style={{ background: wert }} aria-hidden="true" />
-        <span className="ebene-name"><strong>{e.name}</strong> <span className="klein">{e.anteil}</span><br /><span className="klein">{e.hinweis}</span></span>
+    <div className="level" data-level={level}>
+      <div className="level-header">
+        <span className="level-pattern" style={{ background: value }} aria-hidden="true" />
+        <span className="level-name"><strong>{e.name}</strong> <span className="small">{e.share}</span><br /><span className="small">{e.hint}</span></span>
       </div>
-      <div className="ebene-steuer">
-        <label className="feld feld-hex" htmlFor={hexId}><span>{t.hexBeschriftung}</span>
-          <input id={hexId} value={roh} onFocus={() => setFokus(true)} placeholder={t.hexPlatzhalter} spellCheck={false} autoComplete="off" autoCapitalize="off" autoCorrect="off" inputMode="text" aria-label={t.hex(e.name)}
-            aria-invalid={falsch} aria-describedby={hexInfo} data-hex={ebene}
-            onChange={(x) => { const text = x.target.value; let fuer = wert; if (/^\s*#?[0-9A-Fa-f]{6}\s*$/.test(text)) { const n = normHex(text); if (n) { setze(n); fuer = n; } } setEntwurf({ text, fuer }); }}
-            onKeyDown={(x) => { if (x.key === "Enter") { x.preventDefault(); uebernehmen(); } }}
-            onBlur={() => { setFokus(false); const n = normHex(roh); if (n) { setze(n); setEntwurf(null); } }} />
+      <div className="level-control">
+        <label className="field field-hex" htmlFor={hexId}><span>{t.hexLabel}</span>
+          <input id={hexId} value={raw} onFocus={() => setFocus(true)} placeholder={t.hexPlaceholder} spellCheck={false} autoComplete="off" autoCapitalize="off" autoCorrect="off" inputMode="text" aria-label={t.hex(e.name)}
+            aria-invalid={wrong} aria-describedby={hexInfo} data-hex={level}
+            onChange={(x) => { const text = x.target.value; let forValue = value; if (/^\s*#?[0-9A-Fa-f]{6}\s*$/.test(text)) { const n = normHex(text); if (n) { set(n); forValue = n; } } setDraft({ text, forValue }); }}
+            onKeyDown={(x) => { if (x.key === "Enter") { x.preventDefault(); apply(); } }}
+            onBlur={() => { setFocus(false); const n = normHex(raw); if (n) { set(n); setDraft(null); } }} />
         </label>
-        <label className="feld feld-waehler"><span>{t.farbwaehlerBeschriftung}</span>
-          <input type="color" value={wert.toLowerCase()} aria-label={t.farbwaehler(e.name)} data-farbwaehler={ebene} onChange={(x) => setze(x.target.value.toUpperCase())} />
+        <label className="field field-picker"><span>{t.colorPickerLabel}</span>
+          <input type="color" value={value.toLowerCase()} aria-label={t.colorPickerAria(e.name)} data-color-picker={level} onChange={(x) => set(x.target.value.toUpperCase())} />
         </label>
-        <button type="button" className="knopf" aria-expanded={offen} aria-controls={feldId} data-farbe-waehlen={ebene} onClick={umschalten}>{t.farbeWaehlen}</button>
+        <button type="button" className="button" aria-expanded={open} aria-controls={fieldId} data-color-choose={level} onClick={toggle}>{t.chooseColor}</button>
       </div>
-      <p id={hexInfo} className={falsch ? "fehlertext klein" : "klein"} role={falsch ? "alert" : undefined} data-hex-meldung={falsch ? "fehler" : "hinweis"}>{falsch ? t.hexFalsch(roh) : t.hexHinweis}</p>
-      {eigen && <p className="klein eigene-farbe" data-eigene-farbe={ebene}>{t.eigeneFarbe}</p>}
-      {offen && (
-        <div id={feldId} className="ebene-felder">
-          <label className="feld feld-gruppe"><span>{t.gruppe}</span>
-            <select value={gruppe} onChange={(x) => setGruppe(x.target.value)}>
-              <option value="">{t.alleGruppen}</option>
-              {GRUPPEN.map((g) => <option key={g.id} value={g.id}>{t.gruppen[g.id] ?? g.id}</option>)}
+      <p id={hexInfo} className={wrong ? "error-text small" : "small"} role={wrong ? "alert" : undefined} data-hex-notice={wrong ? "error" : "hint"}>{wrong ? t.hexWrong(raw) : t.hexHint}</p>
+      {custom && <p className="small custom-color" data-custom-color={level}>{t.customColor}</p>}
+      {open && (
+        <div id={fieldId} className="level-fields">
+          <label className="field field-group"><span>{t.group}</span>
+            <select value={group} onChange={(x) => setGroup(x.target.value)}>
+              <option value="">{t.allGroups}</option>
+              {GROUPS.map((g) => <option key={g.id} value={g.id}>{t.groups[g.id] ?? g.id}</option>)}
             </select>
           </label>
-          <Farbfelder farben={farbfelder(gruppe)} wert={wert} setze={setze} name={t.farbfelder(e.name)} />
+          <ColorSwatches colors={colorSwatches(group)} value={value} set={set} name={t.colorSwatches(e.name)} />
         </div>
       )}
     </div>
   );
 }
 
-/** Farbfelder als Radiogruppe mit wanderndem Tabstopp: Pfeiltasten bewegen, Leertaste oder Enter wählt. */
-function Farbfelder({ farben, wert, setze, name }: { farben: string[]; wert: string; setze: (f: string) => void; name: string }) {
+/** Color swatches as a radio group with a roving tab stop: arrow keys move, Space or Enter selects. */
+function ColorSwatches({ colors, value, set, name }: { colors: string[]; value: string; set: (f: string) => void; name: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  const aktivIdx = Math.max(0, farben.indexOf(wert.toUpperCase()));
+  const activeIdx = Math.max(0, colors.indexOf(value.toUpperCase()));
   const taste = (ev: KeyboardEvent) => {
     const el = ref.current; if (!el) return;
     const items = [...el.querySelectorAll<HTMLButtonElement>("button")], i = items.indexOf(document.activeElement as HTMLButtonElement);
     if (i < 0) return;
-    const proZeile = items.filter((x) => x.offsetTop === items[0].offsetTop).length || 1;
-    const ziel = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: i + proZeile, ArrowUp: i - proZeile, Home: 0, End: items.length - 1 }[ev.key];
-    if (ziel === undefined) return;
+    const perRow = items.filter((x) => x.offsetTop === items[0].offsetTop).length || 1;
+    const target = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: i + perRow, ArrowUp: i - perRow, Home: 0, End: items.length - 1 }[ev.key];
+    if (target === undefined) return;
     ev.preventDefault();
-    const z = Math.max(0, Math.min(items.length - 1, ziel));
+    const z = Math.max(0, Math.min(items.length - 1, target));
     items.forEach((x, j) => { x.tabIndex = j === z ? 0 : -1; });
     items[z].focus();
   };
   return (
-    <div ref={ref} className="farbfelder" role="radiogroup" aria-label={name} onKeyDown={taste}>
-      {farben.map((f, i) => (
-        <button key={f} type="button" role="radio" aria-checked={f === wert.toUpperCase()} tabIndex={i === aktivIdx ? 0 : -1} className="farbfeld" style={{ background: f }} aria-label={f} title={f} data-farbfeld={f} onClick={() => setze(f)} />
+    <div ref={ref} className="colorSwatches" role="radiogroup" aria-label={name} onKeyDown={taste}>
+      {colors.map((f, i) => (
+        <button key={f} type="button" role="radio" aria-checked={f === value.toUpperCase()} tabIndex={i === activeIdx ? 0 : -1} className="swatch" style={{ background: f }} aria-label={f} title={f} data-swatch={f} onClick={() => set(f)} />
       ))}
     </div>
   );
 }
 
-/** Kompakte Vorschau mit Knopf, Chip, Diagrammlinie und Tabellenzeile in den aktuellen Farben */
-function Vorschau() {
+/** Compact preview with button, chip, chart line and table row in the current colors */
+function Preview() {
   return (
-    <div className="panel vorschau-karte" data-vorschau>
-      <h3>{t.vorschauTitel}</h3>
-      <div className="theme-aktion">
-        <button type="button" className="knopf knopf-primaer" tabIndex={-1}>{t.vorschauKnopf}</button>
-        <button type="button" className="knopf" tabIndex={-1}>{t.vorschauKnopf2}</button>
-        <span className="chip"><span className="chip-farbe" style={{ background: "var(--akzent)" }} />{t.vorschauChip}</span>
+    <div className="panel preview-card" data-preview>
+      <h3>{t.previewTitle}</h3>
+      <div className="theme-action">
+        <button type="button" className="button button-primary" tabIndex={-1}>{t.previewButton}</button>
+        <button type="button" className="button" tabIndex={-1}>{t.previewButton2}</button>
+        <span className="chip"><span className="chip-color" style={{ background: "var(--accent)" }} />{t.previewChip}</span>
       </div>
-      <svg className="vorschau-diagramm" viewBox="0 0 200 60" preserveAspectRatio="none" role="img" aria-label={t.vorschauDiagramm}>
-        {[15, 30, 45].map((y) => <line key={y} x1="0" x2="200" y1={y} y2={y} stroke="var(--rand-2)" strokeWidth="0.5" vectorEffect="non-scaling-stroke" />)}
-        <polyline points="0,48 25,40 50,44 75,28 100,32 125,18 150,24 175,12 200,16" fill="none" stroke="var(--akzent)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-        <polyline points="0,52 25,50 50,46 75,47 100,40 125,42 150,36 175,38 200,30" fill="none" stroke="var(--schrift-2)" strokeWidth="1.5" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
+      <svg className="preview-chart" viewBox="0 0 200 60" preserveAspectRatio="none" role="img" aria-label={t.previewChart}>
+        {[15, 30, 45].map((y) => <line key={y} x1="0" x2="200" y1={y} y2={y} stroke="var(--edge-2)" strokeWidth="0.5" vectorEffect="non-scaling-stroke" />)}
+        <polyline points="0,48 25,40 50,44 75,28 100,32 125,18 150,24 175,12 200,16" fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        <polyline points="0,52 25,50 50,46 75,47 100,40 125,42 150,36 175,38 200,30" fill="none" stroke="var(--text-2)" strokeWidth="1.5" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
       </svg>
-      <div className="tabelle-rahmen">
+      <div className="table-frame">
         <table>
-          <thead><tr>{t.vorschauTabelle.map((x) => <th key={x} scope="col">{x}</th>)}</tr></thead>
-          <tbody><tr>{t.vorschauZeile.map((x, i) => <td key={i} className={i === 1 ? "zahl" : undefined}>{x}</td>)}</tr></tbody>
+          <thead><tr>{t.previewTable.map((x) => <th key={x} scope="col">{x}</th>)}</tr></thead>
+          <tbody><tr>{t.previewRow.map((x, i) => <td key={i} className={i === 1 ? "number" : undefined}>{x}</td>)}</tr></tbody>
         </table>
       </div>
-      <p className="klein"><a href="#/settings/darstellung" onClick={(e) => e.preventDefault()} tabIndex={-1} style={{ color: "var(--akzent-schrift)" }}>{t.vorschauAkzent}</a> · <span style={{ color: "var(--schrift-2)" }}>{t.vorschauSekundaer}</span> · <span style={{ color: "var(--schrift-3)" }}>{t.vorschauGedaempft}</span></p>
+      <p className="small"><a href="#/settings/appearance" onClick={(e) => e.preventDefault()} tabIndex={-1} style={{ color: "var(--accent-text)" }}>{t.previewAccent}</a> · <span style={{ color: "var(--text-2)" }}>{t.previewSecondary}</span> · <span style={{ color: "var(--text-3)" }}>{t.previewMuted}</span></p>
     </div>
   );
 }

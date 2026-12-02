@@ -1,100 +1,100 @@
-// Theme-Designer: Paletten, Verteilung von vier Farben auf drei Ebenen (60-30-10), Lesbarkeit, Export und Import.
-// Reine Funktionen; die Ableitung des vollständigen Themes steckt in theme/ableitung.mjs.
-import PALETTEN from "./theme/paletten.json";
-import { SCHWARZ, WEISS, ableite, hex, istDunkel, kontrastHex, misch, rgb, type Ableitung } from "./theme/ableitung.mjs";
+// Theme designer: palettes, distribution of four colors across three levels (60-30-10), legibility, export and import.
+// Pure functions; the derivation of the complete theme lives in theme/derivation.mjs.
+import PALETTES from "./theme/palettes.json";
+import { BLACK, WHITE, derive, hex, isDark, contrastHex, mix, rgb, type Derivation } from "./theme/derivation.mjs";
 
-export type Ebene = "grund" | "karte" | "akzent";
-export const EBENEN: Ebene[] = ["grund", "karte", "akzent"];
-export type Farben = Record<Ebene, string>;
-export interface Palette { id: string; name: string; farben: string[]; ebenen?: boolean; gruppe: string }
-export interface Gruppe { id: string; paletten: Palette[] }
+export type Level = "base" | "card" | "accent";
+export const LAYERS: Level[] = ["base", "card", "accent"];
+export type Colors = Record<Level, string>;
+export interface Palette { id: string; name: string; colors: string[]; layers?: boolean; group: string }
+export interface Group { id: string; palettes: Palette[] }
 
-export const GRUPPEN: Gruppe[] = PALETTEN.gruppen.map((g) => ({ id: g.id, paletten: g.paletten.map((p) => ({ ...p, gruppe: g.id })) }));
-export const ALLE_PALETTEN: Palette[] = GRUPPEN.flatMap((g) => g.paletten);
-/** Farbfelder einer Gruppe (oder aller Gruppen), ohne Doppelte, in Palettenreihenfolge */
-export function farbfelder(gruppe: string): string[] {
-  const l = gruppe ? GRUPPEN.filter((g) => g.id === gruppe).flatMap((g) => g.paletten) : ALLE_PALETTEN;
-  return [...new Set(l.flatMap((p) => p.farben.map((f) => f.toUpperCase())))];
+export const GROUPS: Group[] = PALETTES.groups.map((g) => ({ id: g.id, palettes: g.palettes.map((p) => ({ ...p, group: g.id })) }));
+export const ALL_PALETTES: Palette[] = GROUPS.flatMap((g) => g.palettes);
+/** Color swatches of a group (or of all groups), without duplicates, in palette order */
+export function colorSwatches(group: string): string[] {
+  const l = group ? GROUPS.filter((g) => g.id === group).flatMap((g) => g.palettes) : ALL_PALETTES;
+  return [...new Set(l.flatMap((p) => p.colors.map((f) => f.toUpperCase())))];
 }
 
 export const HEX = /^#[0-9A-Fa-f]{6}$/;
-/** Eingabe zu #RRGGBB (auch ohne # und mit drei Stellen), sonst null */
+/** Input to #RRGGBB (also without # and with three digits), otherwise null */
 export function normHex(s: string): string | null {
   let t = s.trim().replace(/^#?/, "#");
   if (/^#[0-9A-Fa-f]{3}$/.test(t)) t = "#" + [...t.slice(1)].map((c) => c + c).join("");
   return HEX.test(t) ? t.toUpperCase() : null;
 }
 
-/** Sättigung als Buntheit (Abstand zwischen hellstem und dunkelstem Kanal, 0 bis 1) */
-export const buntheit = (h: string) => { const c = rgb(h); return (Math.max(...c) - Math.min(...c)) / 255; };
+/** Saturation as chroma (difference between the lightest and darkest channel, 0 to 1) */
+export const chroma = (h: string) => { const c = rgb(h); return (Math.max(...c) - Math.min(...c)) / 255; };
 
-/** Vier (oder drei) Farben auf die Ebenen verteilen: alle Zuordnungen bewerten, die beste zuerst.
- *  Bewertung: Kontrast Vordergrund gegen Hintergrund, Buntheit des Akzents, Lesbarkeit des Akzents auf beiden Flächen, ein ruhiger Hintergrund. */
-export function verteilungen(p: Pick<Palette, "farben" | "ebenen">, anzahl = 4): Farben[] {
-  const f = p.farben.map((x) => x.toUpperCase());
-  const erste: Farben[] = p.ebenen ? [{ grund: f[0], karte: f[1], akzent: f[2] }] : [];
-  const kand: { v: Farben; s: number }[] = [];
+/** Distribute four (or three) colors across the levels: score all assignments, best first.
+ *  Scoring: contrast foreground against background, chroma of the accent, legibility of the accent on both surfaces, a calm background. */
+export function distributions(p: Pick<Palette, "colors" | "layers">, count = 4): Colors[] {
+  const f = p.colors.map((x) => x.toUpperCase());
+  const first: Colors[] = p.layers ? [{ base: f[0], card: f[1], accent: f[2] }] : [];
+  const candidates: { v: Colors; s: number }[] = [];
   for (let g = 0; g < f.length; g++) for (let k = 0; k < f.length; k++) for (let a = 0; a < f.length; a++) {
     if (g === k || g === a || k === a) continue;
-    const v = { grund: f[g], karte: f[k], akzent: f[a] };
-    const s = Math.min(kontrastHex(v.karte, v.grund), 10) / 10 * 3 + buntheit(v.akzent) * 2.5 - buntheit(v.grund) * 0.8
-      + Math.min(kontrastHex(v.akzent, v.grund), 4.5) / 4.5 + Math.min(kontrastHex(v.akzent, v.karte), 3) / 3 * 0.5;
-    kand.push({ v, s });
+    const v = { base: f[g], card: f[k], accent: f[a] };
+    const s = Math.min(contrastHex(v.card, v.base), 10) / 10 * 3 + chroma(v.accent) * 2.5 - chroma(v.base) * 0.8
+      + Math.min(contrastHex(v.accent, v.base), 4.5) / 4.5 + Math.min(contrastHex(v.accent, v.card), 3) / 3 * 0.5;
+    candidates.push({ v, s });
   }
-  kand.sort((x, y) => y.s - x.s);
-  const aus = [...erste];
-  for (const { v } of kand) if (!aus.some((x) => x.grund === v.grund && x.karte === v.karte && x.akzent === v.akzent)) aus.push(v);
-  return aus.slice(0, anzahl);
+  candidates.sort((x, y) => y.s - x.s);
+  const off = [...first];
+  for (const { v } of candidates) if (!off.some((x) => x.base === v.base && x.card === v.card && x.accent === v.accent)) off.push(v);
+  return off.slice(0, count);
 }
-export const tausche = (f: Farben): Farben => ({ grund: f.karte, karte: f.grund, akzent: f.akzent });
+export const swap = (f: Colors): Colors => ({ base: f.card, card: f.base, accent: f.accent });
 
-/** Nächste Stufe derselben Farbe (Richtung Weiß oder Schwarz, Schritte wie in der Ableitung), die gegen die Fläche das Ziel erreicht; null, wenn keine.
- *  auch: zweite Fläche, gegen die die Farbe nicht schlechter werden soll (bis zu ihrem Ziel); gibt es so keine Stufe, gilt nur die erste Bedingung. */
-export function lesbareStufe(farbe: string, gegen: string, ziel: number, auch?: [string, number]): string | null {
-  if (kontrastHex(farbe, gegen) >= ziel) return farbe.toUpperCase();
-  const c = rgb(farbe), pole = istDunkel(rgb(gegen)) ? [WEISS, SCHWARZ] : [SCHWARZ, WEISS];
-  const zweit = auch ? Math.min(auch[1], kontrastHex(farbe, auch[0])) : 0;
-  for (const streng of auch ? [true, false] : [false])
-    for (const pol of pole) for (let p = 0.02; p <= 1.0001; p = Math.round((p + 0.02) * 100) / 100) {
-      const x = hex(misch(c, pol, p));
-      if (kontrastHex(x, gegen) >= ziel + 0.05 && (!streng || kontrastHex(x, auch![0]) >= zweit)) return x;
+/** Next step of the same color (toward white or black, steps as in the derivation) that reaches the target against the surface; null if none.
+ *  also: second surface against which the color must not get worse (up to its target); if no step satisfies this, only the first condition applies. */
+export function legibleLevel(color: string, against: string, target: number, extra?: [string, number]): string | null {
+  if (contrastHex(color, against) >= target) return color.toUpperCase();
+  const c = rgb(color), poles = isDark(rgb(against)) ? [WHITE, BLACK] : [BLACK, WHITE];
+  const second = extra ? Math.min(extra[1], contrastHex(color, extra[0])) : 0;
+  for (const strict of extra ? [true, false] : [false])
+    for (const pole of poles) for (let p = 0.02; p <= 1.0001; p = Math.round((p + 0.02) * 100) / 100) {
+      const x = hex(mix(c, pole, p));
+      if (contrastHex(x, against) >= target + 0.05 && (!strict || contrastHex(x, extra![0]) >= second)) return x;
     }
   return null;
 }
 
-export type Ampel = "gut" | "angepasst" | "schlecht";
-export interface Pruefung { id: "text" | "akzentText" | "rand"; ebene: Ebene; vorne: string; hinten: string; k: number; ziel: number; ampel: Ampel; vorschlag: string | null }
-const ampel = (k: number, ziel: number, rot: number): Ampel => (k >= ziel ? "gut" : k >= rot ? "angepasst" : "schlecht");
-/** Lesbarkeit der drei Kombinationen. „knapp“: die Ableitung gleicht es für Schrift selbst aus, die Farbe weicht dann ab; „zu schwach“: kaum sichtbar. */
-export function pruefe(f: Farben): { pruefungen: Pruefung[]; erg: Ableitung } {
-  const erg = ableite({ grund: f.grund, karte: f.karte, akzent: f.akzent });
-  const p = (id: Pruefung["id"], ebene: Ebene, vorne: string, hinten: string, ziel: number, rot: number, auch?: [string, number]): Pruefung => {
-    const k = kontrastHex(vorne, hinten);
-    return { id, ebene, vorne, hinten, k, ziel, ampel: ampel(k, ziel, rot), vorschlag: k >= ziel ? null : lesbareStufe(vorne, hinten, ziel, auch) };
+export type Rating = "good" | "adjusted" | "poor";
+export interface CheckResult { id: "text" | "accentTextCheck" | "edge"; level: Level; front: string; back: string; k: number; target: number; rating: Rating; suggestion: string | null }
+const rating = (k: number, target: number, red: number): Rating => (k >= target ? "good" : k >= red ? "adjusted" : "poor");
+/** Legibility of the three combinations. "borderline": the derivation compensates for text itself, so the color then deviates; "too weak": barely visible. */
+export function check(f: Colors): { checks: CheckResult[]; erg: Derivation } {
+  const erg = derive({ base: f.base, card: f.card, accent: f.accent });
+  const p = (id: CheckResult["id"], level: Level, front: string, back: string, target: number, red: number, extra?: [string, number]): CheckResult => {
+    const k = contrastHex(front, back);
+    return { id, level, front, back, k, target, rating: rating(k, target, red), suggestion: k >= target ? null : legibleLevel(front, back, target, extra) };
   };
-  return { erg, pruefungen: [
-    p("text", "karte", f.karte, f.grund, 4.5, 3),
-    p("akzentText", "akzent", f.akzent, f.grund, 4.5, 1.5, [f.karte, 3]),   // der Akzent soll dabei auf dem Vordergrund nicht schwächer werden
-    p("rand", "akzent", f.akzent, f.karte, 3, 1.5, [f.grund, 4.5]),       // und umgekehrt
+  return { erg, checks: [
+    p("text", "card", f.card, f.base, 4.5, 3),
+    p("accentTextCheck", "accent", f.accent, f.base, 4.5, 1.5, [f.card, 3]),   // the accent must not get weaker on the foreground
+    p("edge", "accent", f.accent, f.card, 3, 1.5, [f.base, 4.5]),       // and vice versa
 
   ] };
 }
 
-// ---------- Export und Import als kurzer Text (JSON) ----------
-export const EXPORT_ART = "metr-theme";
-export const exportText = (name: string, f: Farben) => JSON.stringify({ art: EXPORT_ART, version: 1, name, grund: f.grund, karte: f.karte, akzent: f.akzent });
-export function importText(text: string): { name: string; farben: Farben } | null {
+// ---------- Export and import as short text (JSON) ----------
+export const EXPORT_KIND = "metr-theme";
+export const exportText = (name: string, f: Colors) => JSON.stringify({ kind: EXPORT_KIND, version: 1, name, base: f.base, card: f.card, accent: f.accent });
+export function importText(text: string): { name: string; colors: Colors } | null {
   try {
     const d = JSON.parse(text.trim());
     if (!d || typeof d !== "object") return null;
-    const g = normHex(String(d.grund ?? "")), k = normHex(String(d.karte ?? "")), a = normHex(String(d.akzent ?? ""));
+    const g = normHex(String(d.base ?? "")), k = normHex(String(d.card ?? "")), a = normHex(String(d.accent ?? ""));
     if (!g || !k || !a) return null;
     const name = typeof d.name === "string" ? d.name.replace(/\s+/g, " ").trim().slice(0, 40) : "";
-    return { name, farben: { grund: g, karte: k, akzent: a } };
+    return { name, colors: { base: g, card: k, accent: a } };
   } catch { return null; }
 }
-/** Neue Kennung für ein eigenes Theme (eigen- und acht Zeichen a-z0-9) */
-export function neueId(): string {
+/** New ID for a custom theme (custom- plus eight characters a-z0-9) */
+export function newId(): string {
   const z = "abcdefghijklmnopqrstuvwxyz0123456789", b = crypto.getRandomValues(new Uint8Array(8));
-  return "eigen-" + [...b].map((x) => z[x % z.length]).join("");
+  return "custom-" + [...b].map((x) => z[x % z.length]).join("");
 }

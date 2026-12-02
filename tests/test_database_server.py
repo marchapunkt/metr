@@ -11,7 +11,7 @@ import psycopg
 from psycopg import sql as psql
 import pytest
 
-from conftest import freier_port
+from conftest import free_port
 
 D = os.environ.get("METR_TEST_DOCKER", "sudo -n docker").split()
 P = os.environ.get("METR_TEST_PREFIX", "mqttstat-test") + "-extdb"
@@ -41,11 +41,11 @@ def network():
 def start_server(network, name, image, *command):
     """Start a database server, wait until the admin can connect; returns its port on 127.0.0.1."""
     docker("rm", "-f", name, check=False)
-    port = freier_port()
+    port = free_port()
     docker("run", "-d", "--name", name, "--network", network, "-p", f"127.0.0.1:{port}:5432",
            "-e", "POSTGRES_USER=admin", "-e", f"POSTGRES_PASSWORD={ADMIN_PW}", "-e", "POSTGRES_DB=postgres",
            image, *command)
-    ende = time.time() + 120
+    end_at = time.time() + 120
     while True:
         try:
             # the image restarts once after its init scripts: wait for two good connections in a row
@@ -54,7 +54,7 @@ def start_server(network, name, image, *command):
                 time.sleep(2)
             return port
         except psycopg.OperationalError:
-            if time.time() > ende:
+            if time.time() > end_at:
                 raise AssertionError(docker("logs", name, check=False).stderr[-800:])
             time.sleep(1)
 
@@ -75,15 +75,15 @@ def prepare(port, extension=True):
 
 
 @pytest.fixture
-def external_env(monkeypatch, schluessel):
+def external_env(monkeypatch, key):
     """Environment like docker-compose.yml with METR_DB_* (no METR_DB_URL)."""
-    def setzen(port, password=METR_PW):
+    def set(port, password=METR_PW):
         monkeypatch.delenv("METR_DB_URL", raising=False)
         for k, v in {"METR_DB_HOST": "127.0.0.1", "METR_DB_PORT": str(port), "METR_DB_NAME": "metr",
                      "METR_DB_USER": "metr", "METR_DB_PASSWORD": password, "METR_DB_SSLMODE": "prefer",
                      "METR_LOGIN": "off", "METR_READER_PASSWORD": "reader-" + uuid.uuid4().hex}.items():
             monkeypatch.setenv(k, v)
-    return setzen
+    return set
 
 
 @pytest.fixture(scope="module")
@@ -98,40 +98,40 @@ def timescale_server(network):
 def test_external_server_writes_and_reads(timescale_server, external_env):
     from fastapi.testclient import TestClient
     from app import db
-    from app.api import eingang
+    from app.api import ingest
     from app.api.main import app
     external_env(timescale_server)
     assert db.external() and "127.0.0.1" in db.target() and METR_PW not in db.target()
     assert db.check() is None
     with TestClient(app) as api:
         st = api.get("/api/status").json()
-        assert st["datenbank"] == "ok" and st["datenbank_problem"] is None
+        assert st["database"] == "ok" and st["database_problem"] is None
         # write a value through the HTTP input, read it back through the API and directly from the server
         os.environ["METR_INGEST_PROXIES"] = "testclient"
-        eingang.eimer.stand.clear()
-        q = api.post("/api/eingang/quellen", json={"name": "Device", "erlaubte_ips": ["192.0.2.7"]}).json()
-        api.get(f"/eingang/{q['schluessel']}/room/temperature?wert=21.5", headers={"X-Forwarded-For": "192.0.2.7"})
-        aw = api.post("/api/auswahl", json={"broker_id": q["id"], "muster": "room/temperature"}).json()
-        r = api.get(f"/eingang/{q['schluessel']}/room/temperature?wert=22.25", headers={"X-Forwarded-For": "192.0.2.7"})
+        ingest.bucket.buckets.clear()
+        q = api.post("/api/ingest/sources", json={"name": "Device", "allowed_ips": ["192.0.2.7"]}).json()
+        api.get(f"/ingest/{q['key']}/room/temperature?value=21.5", headers={"X-Forwarded-For": "192.0.2.7"})
+        aw = api.post("/api/selection", json={"broker_id": q["id"], "pattern": "room/temperature"}).json()
+        r = api.get(f"/ingest/{q['key']}/room/temperature?value=22.25", headers={"X-Forwarded-For": "192.0.2.7"})
         assert r.status_code == 200, r.text
-        assert api.get(f"/api/reihen/{aw['reihe_id']}").status_code == 200
+        assert api.get(f"/api/series/{aw['series_id']}").status_code == 200
         os.environ.pop("METR_INGEST_PROXIES", None)
     with psycopg.connect(admin_url(timescale_server, "metr")) as c:
-        assert [w for (w,) in c.execute("SELECT wert FROM messwert")] == [22.25]
+        assert [w for (w,) in c.execute("SELECT value FROM reading")] == [22.25]
         # only its own database: roles marked, nothing in the database postgres
-        kommentare = dict(c.execute("SELECT rolname, shobj_description(oid, 'pg_authid') FROM pg_roles "
-                                    "WHERE rolname IN ('leser', 'agent_schreiber')").fetchall())
-        assert set(kommentare) == {"leser", "agent_schreiber"} and all(v.startswith("METR") for v in kommentare.values())
+        comments = dict(c.execute("SELECT rolname, shobj_description(oid, 'pg_authid') FROM pg_roles "
+                                    "WHERE rolname IN ('reader', 'agent_writer')").fetchall())
+        assert set(comments) == {"reader", "agent_writer"} and all(v.startswith("METR") for v in comments.values())
     with psycopg.connect(admin_url(timescale_server)) as c:
-        assert c.execute("SELECT to_regclass('public.reihe')").fetchone()[0] is None
+        assert c.execute("SELECT to_regclass('public.series')").fetchone()[0] is None
     # a second start against the same server (migrations run again) stays fine
     assert db.check() is None
-    db.anwenden()
+    db.apply()
 
 
 def test_wrong_password_clear_message(timescale_server, external_env, caplog):
     from fastapi.testclient import TestClient
-    from app import db, texte
+    from app import db, i18n
     from app.api.main import app
     wrong = "wrong-" + uuid.uuid4().hex
     external_env(timescale_server, password=wrong)
@@ -141,9 +141,9 @@ def test_wrong_password_clear_message(timescale_server, external_env, caplog):
     with TestClient(app) as api:   # starts although the database refuses: no crash, no crash loop
         st = api.get("/api/status", headers={"Accept-Language": "en"}).json()
     assert time.time() - start < 15
-    assert st["datenbank"] == "fehler" and "METR_DB_PASSWORD" in st["datenbank_problem"]
-    text_de = texte._TEXTE["de"]["db_auth"].format(**problem[1])
-    for t in (st["datenbank_problem"], text_de, caplog.text):
+    assert st["database"] == "error" and "METR_DB_PASSWORD" in st["database_problem"]
+    text_de = i18n._I18N["de"]["db_auth"].format(**problem[1])
+    for t in (st["database_problem"], text_de, caplog.text):
         assert wrong not in t and METR_PW not in t
 
 
@@ -159,11 +159,11 @@ def plain_postgres(network):
 
 
 def test_server_without_timescaledb(plain_postgres, external_env):
-    from app import db, texte
+    from app import db, i18n
     external_env(plain_postgres)
     problem = db.check()
     assert problem and problem[0] == "db_no_timescaledb", problem
-    assert "TimescaleDB" in texte._TEXTE["en"]["db_no_timescaledb"].format(**problem[1])
+    assert "TimescaleDB" in i18n._I18N["en"]["db_no_timescaledb"].format(**problem[1])
 
 
 def test_apache_edition_refused(network, external_env):
@@ -184,11 +184,11 @@ def test_foreign_role_untouched(network, external_env):
     try:
         prepare(port)
         with psycopg.connect(admin_url(port), autocommit=True) as c:
-            c.execute("CREATE ROLE leser LOGIN PASSWORD 'belongs-to-another-app'")
+            c.execute("CREATE ROLE reader LOGIN PASSWORD 'belongs-to-another-app'")
         external_env(port)
         from app import db
-        assert db.check() == ("db_role_foreign", {"role": "leser"})
+        assert db.check() == ("db_role_foreign", {"role": "reader"})
         with psycopg.connect(admin_url(port), autocommit=True) as c:
-            assert c.execute("SELECT shobj_description(oid, 'pg_authid') FROM pg_roles WHERE rolname='leser'").fetchone()[0] is None
+            assert c.execute("SELECT shobj_description(oid, 'pg_authid') FROM pg_roles WHERE rolname='reader'").fetchone()[0] is None
     finally:
         docker("rm", "-f", name, check=False)

@@ -35,10 +35,10 @@ You add further sources (MQTT brokers, HTTP input, a second Home Assistant) unde
 
 | Option | Meaning |
 |---|---|
-| `sprache` | `auto` (same as Home Assistant), `de` or `en` |
-| `zeitzone` | for example `Europe/Berlin`; empty = time zone of Home Assistant |
+| `language` | `auto` (same as Home Assistant), `de` or `en` |
+| `timezone` | for example `Europe/Berlin`; empty = time zone of Home Assistant |
 | `mcp` | allow MCP for AI agents (only through the direct port, see below) |
-| `basis_url` | address for links that agents send to people; empty = no fixed address |
+| `base_url` | address for links that agents send to people; empty = no fixed address |
 
 ## Direct port and MCP
 
@@ -58,7 +58,7 @@ web interface under Settings › System and copy the access key. The address for
 - The sidebar shows METR only to administrators (the Home Assistant default for add-ons).
 - **Access to Home Assistant:** through the Supervisor with the token of the add-on (`SUPERVISOR_TOKEN`). The token is
   not stored and never appears in the log. METR only reads states and registries and never sends commands.
-  Tokens of further Home Assistant sources are stored encrypted in the database (key in `/data/geheim`).
+  Tokens of further Home Assistant sources are stored encrypted in the database (key in `/data/secret`).
 - The database listens only on a socket inside the container, not on the network. The collector listens only on `127.0.0.1`.
 
 ## Data and backup

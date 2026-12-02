@@ -1,0 +1,55 @@
+/* Tiles style (data-style="tiles"): tiles in the background color (60 %) with a fine border in the 30 % color and a light shadow;
+   sidebar fully in the 30 % color; metric tiles on top; buttons with slightly rounded corners. Colors and variables (--border, --chip, --glow, shadows)
+   come from mqtt-themes.css (generated from the three base colors, contrast checked in the build). Font is local (Inter Tight). */
+:root[data-style="tiles"] {
+  --font-family-text: "Inter Tight Variable", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --radius-control: 8px; --radius-panel: 12px; --radius-dialog: 16px;
+}
+:root[data-style="tiles"] body { font-weight: 400; letter-spacing: -0.003em; }
+:root[data-style="tiles"] body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--glow); }
+
+/* Typography: titles small and bold */
+:root[data-style="tiles"] h1 { font-size: 28px; font-weight: 650; line-height: 1.15; letter-spacing: -0.02em; }
+:root[data-style="tiles"] h2 { font-size: 15px; font-weight: 650; line-height: 1.3; }
+:root[data-style="tiles"] h3 { font-size: 14px; font-weight: 600; }
+
+/* Sidebar: full area in the 30 % color, active entry as a slightly lighter, rounded area */
+:root[data-style="tiles"] .sidebar { background: var(--surface-panel); border: 0; border-radius: 0; box-shadow: none; }
+:root[data-style="tiles"] .sidebar a, :root[data-style="tiles"] .nav-close { border-radius: 10px; }
+@media (max-width: 899px) { :root[data-style="tiles"] .sidebar { border-radius: 16px 16px 0 0; } }
+
+/* Tiles: background color, 1px border in the 30 % color, light shadow; grid with even gaps */
+:root[data-style="tiles"] .panel, :root[data-style="tiles"] .metric { background: var(--base); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-1); }
+:root[data-style="tiles"] .dash-interval, :root[data-style="tiles"] .tiles { gap: 16px; }
+:root[data-style="tiles"] .app-main { gap: 16px; }
+:root[data-style="tiles"] .dialog, :root[data-style="tiles"] .menu, :root[data-style="tiles"] .notice { background: var(--base); border: 1px solid var(--border); box-shadow: var(--shadow-3); }
+:root[data-style="tiles"] .dialog { border-radius: 16px; }
+:root[data-style="tiles"] .menu-entry { border-radius: 8px; }
+@media (max-width: 640px) { :root[data-style="tiles"] .filter-top { background: var(--base); } }
+
+/* Metric tiles on top: icon in a square with a fine border, small label, large bold value */
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 16px; }
+.metric { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "i l" "i w" "i m"; column-gap: var(--space-3); align-items: center; padding: 14px 16px; min-width: 0; cursor: grab; }
+.metric-icon { grid-area: i; display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--border); border-radius: 10px; color: var(--text-1); }
+.metric-label { grid-area: l; font-size: 12px; font-weight: 400; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.metric-value { grid-area: w; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-family-text); }
+/* Subline: difference and comparison value one line each (fits in both languages even with four tiles side by side); too long: truncated per line */
+.metric-meta { grid-area: m; display: flex; flex-direction: column; min-width: 0; font-size: 12px; font-weight: 400; color: var(--text-2); }
+.metric-meta > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.metric-diff[data-anomalous="yes"] { color: var(--accent-text); font-weight: 650; }
+
+/* Buttons: slightly rounded; primary filled with accent, secondary outlined */
+:root[data-style="tiles"] .button { border-radius: 8px; border: 1px solid var(--edge-2); background: transparent; font-weight: 500; }
+:root[data-style="tiles"] .button-primary { background: var(--accent); border-color: var(--accent-edge); color: var(--on-accent); }
+:root[data-style="tiles"] .button-danger { background: var(--negative); border-color: transparent; color: var(--on-accent); }
+
+/* Period and chips: small outlined pills; status as soft chips in the 30 % color */
+:root[data-style="tiles"] .segment { border: 1px solid var(--border); border-radius: 999px; padding: 2px; background: transparent; }
+:root[data-style="tiles"] .segment-button { border-radius: 999px; }
+:root[data-style="tiles"] .segment-button[aria-checked="true"] { background: var(--chip); color: var(--text-1); }
+:root[data-style="tiles"] .chip { border-radius: 999px; background: transparent; border-color: var(--border); }
+:root[data-style="tiles"] .badge { background: var(--chip); border: 0; color: var(--text-1); }
+:root[data-style="tiles"] input, :root[data-style="tiles"] select, :root[data-style="tiles"] textarea { border-radius: 8px; }
+
+/* Tables: subtle header row, fine dividers */
+:root[data-style="tiles"] th { font-size: 12px; font-weight: 500; color: var(--text-2); }

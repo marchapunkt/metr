@@ -1,5 +1,5 @@
-# Add-on-Repository für Home Assistant (in HA: Einstellungen › Add-ons › Add-on Store › Repositories).
-# Im öffentlichen Repo liegt diese Datei im Wurzelordner (der Export kopiert sie dorthin).
+# Add-on repository for Home Assistant (in HA: Settings › Add-ons › Add-on Store › Repositories).
+# In the public repo this file sits in the root folder (the export copies it there).
 name: METR Add-ons
 url: https://github.com/marchapunkt/metr
 maintainer: The METR authors

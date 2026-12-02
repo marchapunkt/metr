@@ -1,127 +1,127 @@
 #!/usr/bin/env node
-// Erzeugt src/theme/mqtt-themes.css (Farb-Overrides der vier METR-Themes) und prüft die Kontraste nach WCAG AA.
-// Die Ableitung aus drei Grundfarben (60 % Hintergrund, 30 % Karten und Leisten als Glas, 10 % Akzent) steckt in src/theme/ableitung.mjs
-// und läuft auch im Browser (späterer Theme-Designer). Layout, Formen, Typografie bleiben in tokens.css/styles.css; hier ändern sich nur Farben.
-// Aufruf: npm run themes (--doku schreibt tasks/themes/kontraste.md)
+// Generates src/theme/mqtt-themes.css (color overrides of the four METR themes) and checks the contrasts against WCAG AA.
+// The derivation from three base colors (60 % background, 30 % cards and bars as glass, 10 % accent) lives in src/theme/derivation.mjs
+// and also runs in the browser (later theme designer). Layout, shapes, typography stay in tokens.css/styles.css; only colors change here.
+// Run: npm run themes (--docs writes tasks/themes/kontraste.md)
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ableite, MIN_HIERARCHIE, themeCss, mischfarben, pruefListe, rgb, hex, kontrastA, kontrastHex as kontrast, lumA } from "../src/theme/ableitung.mjs";
-// Drei Grundfarben je Theme (60-30-10) und Glas-Wunschwerte: gemeinsames Designsystem (src/theme/themes.mjs, Kopie der Quelle)
-import { THEMES as BASIS, GLAS, FALLBACK } from "../src/theme/themes.mjs";
-const hier = path.dirname(fileURLToPath(import.meta.url));
+import { derive, MIN_HIERARCHY, themeCss, mixColors, checkList, rgb, hex, contrastA, contrastHex as contrast, lumA } from "../src/theme/derivation.mjs";
+// Three base colors per theme (60-30-10) and desired glass values: shared design system (src/theme/themes.mjs, copy of the source)
+import { THEMES as BASIS, GLASS, FALLBACK } from "../src/theme/themes.mjs";
+const here = path.dirname(fileURLToPath(import.meta.url));
 
-export const LOGO = { farbe: "#1FFF6B", grund: "#0B1410" };   // fest in allen Themes (eigene Wahl: Neon-Grün, Farbton ca. 140°)
-export { kontrast };
+export const LOGO = { color: "#1FFF6B", base: "#0B1410" };   // fixed in all themes (own choice: neon green, hue about 140°)
+export { contrast };
 
-// Feste Linienpalette (gleich web/src/farbe.ts LINIEN und app/farben.py); nur Bericht, kein Fehler: schwache Farben kennzeichnet der Farbwähler
-export const LINIEN = { blau: "#7db4ff", orange: "#ffa45c", gruen: "#4fe39a", rosa: "#ff7a93", violett: "#c995ff", gelb: "#ffd35a", tuerkis: "#4fd8e8", oliv: "#b9c76b",
-  dunkelblau: "#1d4ed8", dunkelrot: "#b42318", dunkelgruen: "#13703a", dunkelviolett: "#6d28d9" };
+// Fixed line palette (same as web/src/color.ts LINIEN and app/colors.py); report only, not an error: the color picker flags weak colors
+export const LINES = { blue: "#7db4ff", orange: "#ffa45c", green: "#4fe39a", pink: "#ff7a93", violet: "#c995ff", yellow: "#ffd35a", turquoise: "#4fd8e8", olive: "#b9c76b",
+  darkblue: "#1d4ed8", darkred: "#b42318", darkgreen: "#13703a", darkviolet: "#6d28d9" };
 
-const T = Object.fromEntries(Object.entries(BASIS).map(([id, b]) => [id, { ...b, ...ableite({ grund: b.grund, karte: b.karte, akzent: b.akzent, glas: { ...GLAS[id], fallback: FALLBACK } }) }]));
-const ANPASSUNG = Object.fromEntries(Object.entries(T).map(([i, t]) => [i, t.anpassung]));
-// Selbsttest: dieselben Grundfarben ganz ohne Handwerte ableiten; zeigt, ob die Ableitung allein für jedes feste Theme besteht
-const ohneHand = Object.entries(BASIS).map(([i, b]) => { const e = ableite({ grund: b.grund, karte: b.karte, akzent: b.akzent, glas: { ...GLAS[i], fallback: FALLBACK } }); return `${i}: ${e.fehler.length ? "offen " + e.fehler.join(",") : "besteht"}`; });
+const T = Object.fromEntries(Object.entries(BASIS).map(([id, b]) => [id, { ...b, ...derive({ base: b.base, card: b.card, accent: b.accent, glass: { ...GLASS[id], fallback: FALLBACK } }) }]));
+const ADJUSTMENT = Object.fromEntries(Object.entries(T).map(([i, t]) => [i, t.adjustment]));
+// Self-test: derive the same base colors without any manual values; shows whether the derivation alone passes for every fixed theme
+const withoutManual = Object.entries(BASIS).map(([i, b]) => { const e = derive({ base: b.base, card: b.card, accent: b.accent, glass: { ...GLASS[i], fallback: FALLBACK } }); return `${i}: ${e.error.length ? "open " + e.error.join(",") : "passes"}`; });
 const hue = (h) => { const [r, g, b] = rgb(h).map((v) => v / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return 0; const x = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return Math.round(((x * 60) + 360) % 360); };
 
-const kopf = `/* Erzeugt durch dev/themes-mqtt.mjs aus src/theme/ableitung.mjs (vier METR-Themes nach 60-30-10: Hintergrund, Karten und Leisten als Glas, Akzent). Nicht von Hand ändern; Farben und Kontrastprüfung stehen im Skript.
-   Nur Farben. Layout, Formen und Typografie bleiben in tokens.css und styles.css. Umschaltung: Attribut data-theme am Wurzelelement. */
-:root { --logo: ${LOGO.farbe}; --logo-grund: ${LOGO.grund}; }
+const header = `/* Generated by dev/themes-mqtt.mjs from src/theme/derivation.mjs (four METR themes by 60-30-10: background, cards and bars as glass, accent). Do not edit by hand; colors and contrast checks are in the script.
+   Colors only. Layout, shapes and typography stay in tokens.css and styles.css. Switching: attribute data-theme on the root element. */
+:root { --logo: ${LOGO.color}; --logo-base: ${LOGO.base}; }
 `;
-const fuss = `
-/* Primäre Bedienelemente und eingeschaltete Schalter bekommen einen Rand, wenn der Akzent auf hellem Grund unter 3:1 bleibt */
-:root .knopf-primaer, :root .schalter[aria-checked="true"]::before { border-color: var(--akzent-rand); }
-:root .seitenleiste a[aria-current="page"]::before { background: var(--fokus); }
+const footer = `
+/* Primary controls and switched-on switches get a border when the accent stays below 3:1 on a light background */
+:root .button-primary, :root .toggle[aria-checked="true"]::before { border-color: var(--accent-edge); }
+:root .sidebar a[aria-current="page"]::before { background: var(--focus); }
 
-/* Stil Offen: Regeln in src/theme/stil-offen.css (Formensprache), Farben und Variablen (--tint, --atmos, Schatten) stehen oben in den Theme-Blöcken. */
+/* Open style: rules in src/theme/style-open.css (form language), colors and variables (--tint, --atmos, shadows) are in the theme blocks above. */
 
-/* Stil Glas (data-stil="glas"): Karten und Leisten (30 %) liegen mit Transparenz über dem Seitenhintergrund (60 %) mit weichen, festen Farbflächen.
-   blur nur auf Karten, Leisten, Dialogen, Menüs und Meldungen, nicht auf Tabellenzeilen; Text und Diagramm-Canvas bleiben scharf.
-   Ohne backdrop-filter bleibt die höhere Deckkraft aus dem Theme-Block, bei prefers-reduced-transparency sind alle Flächen voll gedeckt. */
-:root[data-stil="glas"] body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--hg-struktur); }
-:root[data-stil="glas"] .panel, :root[data-stil="glas"] .seitenleiste { background: var(--glas-panel); border-color: var(--glas-rand); box-shadow: var(--schatten-1), inset 0 1px 0 var(--glas-kante); }
-:root[data-stil="glas"] .dialog, :root[data-stil="glas"] .menue, :root[data-stil="glas"] .meldung { background: var(--glas-overlay); border-color: var(--glas-rand); box-shadow: var(--schatten-3), inset 0 1px 0 var(--glas-kante); }
-@media (max-width: 640px) { :root[data-stil="glas"] .filter-oben { background: var(--glas-overlay); } }
+/* Glass style (data-style="glass"): cards and bars (30 %) sit with transparency over the page background (60 %) with soft, fixed color areas.
+   blur only on cards, bars, dialogs, menus and notices, not on table rows; text and chart canvas stay sharp.
+   Without backdrop-filter the higher opacity from the theme block stays; with prefers-reduced-transparency all surfaces are fully opaque. */
+:root[data-style="glass"] body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--hg-structure); }
+:root[data-style="glass"] .panel, :root[data-style="glass"] .sidebar { background: var(--glass-panel); border-color: var(--glass-edge); box-shadow: var(--shadow-1), inset 0 1px 0 var(--glass-border); }
+:root[data-style="glass"] .dialog, :root[data-style="glass"] .menu, :root[data-style="glass"] .notice { background: var(--glass-overlay); border-color: var(--glass-edge); box-shadow: var(--shadow-3), inset 0 1px 0 var(--glass-border); }
+@media (max-width: 640px) { :root[data-style="glass"] .filter-top { background: var(--glass-overlay); } }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  :root[data-stil="glas"] .panel, :root[data-stil="glas"] .seitenleiste, :root[data-stil="glas"] .dialog, :root[data-stil="glas"] .menue, :root[data-stil="glas"] .meldung { -webkit-backdrop-filter: blur(var(--glas-blur)) saturate(var(--glas-sat)); backdrop-filter: blur(var(--glas-blur)) saturate(var(--glas-sat)); }
-  @media (max-width: 640px) { :root[data-stil="glas"] .filter-oben { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); } }
+  :root[data-style="glass"] .panel, :root[data-style="glass"] .sidebar, :root[data-style="glass"] .dialog, :root[data-style="glass"] .menu, :root[data-style="glass"] .notice { -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); }
+  @media (max-width: 640px) { :root[data-style="glass"] .filter-top { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); } }
 }
 @media (prefers-reduced-transparency: reduce) {
-  :root[data-stil="glas"] body::before { display: none; }
-  :root[data-stil="glas"] .panel, :root[data-stil="glas"] .seitenleiste { background: var(--flaeche-panel); border-color: var(--rand-1); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  :root[data-stil="glas"] .dialog, :root[data-stil="glas"] .menue, :root[data-stil="glas"] .meldung { background: var(--flaeche-overlay); border-color: var(--rand-1); box-shadow: var(--schatten-3); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  @media (max-width: 640px) { :root[data-stil="glas"] .filter-oben { background: var(--flaeche-panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+  :root[data-style="glass"] body::before { display: none; }
+  :root[data-style="glass"] .panel, :root[data-style="glass"] .sidebar { background: var(--surface-panel); border-color: var(--edge-1); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :root[data-style="glass"] .dialog, :root[data-style="glass"] .menu, :root[data-style="glass"] .notice { background: var(--surface-overlay); border-color: var(--edge-1); box-shadow: var(--shadow-3); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  @media (max-width: 640px) { :root[data-style="glass"] .filter-top { background: var(--surface-panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 }
 `;
-writeFileSync(path.resolve(hier, "../src/theme/mqtt-themes.css"), kopf + Object.entries(T).map(([i, t]) => themeCss(i, t, { glasAusBasis: true, tiefe: true })).join("") + fuss);
+writeFileSync(path.resolve(here, "../src/theme/mqtt-themes.css"), header + Object.entries(T).map(([i, t]) => themeCss(i, t, { glassFromBase: true, depth: true })).join("") + footer);
 
-// Prüfung
-const kanteZ = [], offenZ = [], schwaechster = {}, glasLinienM = {};
-const quellZ = Object.entries(T).map(([i, t]) => `| ${i} | ${t.name} ${t.grund} (${t.quelle[0]}) | ${t.karteName} ${t.karte} (${t.quelle[1]}) | ${t.akzentName} ${t.akzent} (${t.quelle[2]}) |`);
-const zeilen = [], linienZ = [], glasZ = [], glasKante = [], glasLinien = []; let fehler = 0;
-const pruef = (th, was, fg, bg, min) => { const k = kontrast(fg, bg); const ok = k >= min; if (!ok) fehler++; zeilen.push(`| ${th} | ${was} | ${fg} auf ${bg} | ${k.toFixed(2)} | ${min} | ${ok ? "ok" : "ZU NIEDRIG"} |`); };
+// Checks
+const borderZ = [], openZ = [], weakest = {}, glassLinesM = {};
+const quellZ = Object.entries(T).map(([i, t]) => `| ${i} | ${t.name} ${t.base} (${t.source[0]}) | ${t.cardName} ${t.card} (${t.source[1]}) | ${t.accentName} ${t.accent} (${t.source[2]}) |`);
+const table_rows = [], lineZ = [], glassZ = [], glassBorder = [], glassLines = []; let error = 0;
+const check = (th, was, fg, bg, min) => { const k = contrast(fg, bg); const ok = k >= min; if (!ok) error++; table_rows.push(`| ${th} | ${was} | ${fg} on ${bg} | ${k.toFixed(2)} | ${min} | ${ok ? "ok" : "TOO LOW"} |`); };
 for (const [id, th] of Object.entries(T)) {
-  for (const [fn, t] of [["Hintergrund", th.g], ["Karte", th.k]]) {
-    for (const [bn, bg] of [["Fläche", fn === "Karte" ? t.panel : t.grund], ["Vertiefung", t.grund], ["Erhoben", t.erhoben], ...(fn === "Hintergrund" ? [["Tönung (Stil Offen)", th.toenung], ["Atmosphäre (Stil Offen)", th.atmos], ["Schein (Stil Kacheln)", th.glow], ["weiche Chips (Stil Kacheln)", th.chip]] : [])]) {
-      if (fn === "Hintergrund" && bn === "Vertiefung") continue;
+  for (const [fn, t] of [["Background", th.g], ["Card", th.k]]) {
+    for (const [bn, bg] of [["Surface", fn === "Card" ? t.panel : t.base], ["Recess", t.base], ["Raised", t.raised], ...(fn === "Background" ? [["Tint (open style)", th.tint], ["Atmosphere (open style)", th.atmos], ["Glow (tiles style)", th.glow], ["soft chips (tiles style)", th.chip]] : [])]) {
+      if (fn === "Background" && bn === "Recess") continue;
       const w = `${fn}/${bn}`;
-      pruef(id, `Text primär auf ${w}`, t.s1, bg, 4.5); pruef(id, `Text sekundär auf ${w}`, t.s2, bg, 4.5); pruef(id, `Text gedämpft auf ${w}`, t.s3, bg, 4.5);
-      pruef(id, `Akzent-Schrift auf ${w}`, t.akzentSchrift, bg, 4.5);
-      pruef(id, `Status ok auf ${w}`, t.ok, bg, 4.5); pruef(id, `Status Warnung auf ${w}`, t.warn, bg, 4.5); pruef(id, `Status Fehler auf ${w}`, t.err, bg, 4.5); pruef(id, `Status Info auf ${w}`, t.info, bg, 4.5);
+      check(id, `Primary text on ${w}`, t.s1, bg, 4.5); check(id, `Secondary text on ${w}`, t.s2, bg, 4.5); check(id, `Muted text on ${w}`, t.s3, bg, 4.5);
+      check(id, `Accent text on ${w}`, t.accentText, bg, 4.5);
+      check(id, `Status ok on ${w}`, t.ok, bg, 4.5); check(id, `Status warning on ${w}`, t.warn, bg, 4.5); check(id, `Status error on ${w}`, t.err, bg, 4.5); check(id, `Status info on ${w}`, t.info, bg, 4.5);
     }
-    pruef(id, `Hierarchie primär/sekundär (${fn}), Mindestverhältnis`, t.s1, t.s2, MIN_HIERARCHIE);
-    const flaeche = fn === "Karte" ? t.panel : t.grund;
-    pruef(id, `Text auf Akzent (Knopf, ${fn})`, t.aufAkzent, t.akzent, 4.5); pruef(id, `Text auf Akzent (Hover, ${fn})`, t.aufAkzent, t.hover, 4.5);
-    pruef(id, `Fokusring auf ${fn}`, t.fokus, flaeche, 3); pruef(id, `Eingaberand auf ${fn}`, t.rand2, flaeche, 3);
-    pruef(id, `Knopf-/Schalterkante auf ${fn}`, t.akzentRand === "transparent" ? t.akzent : t.akzentRand, flaeche, 3);
+    check(id, `Hierarchy primary/secondary (${fn}), minimum ratio`, t.s1, t.s2, MIN_HIERARCHY);
+    const surface = fn === "Card" ? t.panel : t.base;
+    check(id, `Text on accent (button, ${fn})`, t.onAccent, t.accent, 4.5); check(id, `Text on accent (hover, ${fn})`, t.onAccent, t.hover, 4.5);
+    check(id, `Focus ring on ${fn}`, t.focus, surface, 3); check(id, `Input border on ${fn}`, t.edge2, surface, 3);
+    check(id, `Button/switch edge on ${fn}`, t.accentBorder === "transparent" ? t.accent : t.accentBorder, surface, 3);
   }
-  { const k = kontrast(th.kante, th.g.grund); kanteZ.push(`| ${id} | Kachel-Rand ${th.kante} (30-%-Farbe ${th.karte}) auf Hintergrund ${th.g.grund} | ${k.toFixed(2)} | 3 | ${k >= 3 ? "ok" : "ZU NIEDRIG"} |`); if (k < 3) fehler++; }
-  pruef(id, "Karte gegen Hintergrund (Fläche erkennbar)", th.k.panel, th.g.grund, 3);
-  // Glas: jede Prüfung gegen die ungünstigste Mischfarbe (Minimum über alle Punkte des Hintergrunds; Dialoge unter der Abdeckung, Dialoge/Menüs auch über Karten-Glas)
-  const NAMEN = { karte: "Karte/Leiste", dialog: "Dialog", menue: "Menü/Meldung" };
-  for (const [gr, r] of Object.entries(th.gruppen)) {
-    const name = NAMEN[gr], pol = r.wechsel ? "Schrift-Polarität gewechselt" : "Polarität der Karte";
-    for (const [satz, ms, text] of [[r.k, r.ms, `Glas ${r.alpha} (${pol})`], [th.k, mischfarben(th, gr, FALLBACK), `Rückfall ${FALLBACK} (Basissatz)`]]) {
-      { const hv = kontrast(satz.s1, satz.s2); if (hv < MIN_HIERARCHIE) fehler++; glasZ.push(`| ${id} | ${name}, ${text} | Hierarchie primär/sekundär | ${satz.s1} zu ${satz.s2} | ${hv.toFixed(2)} | ${MIN_HIERARCHIE} | ${hv >= MIN_HIERARCHIE ? "ok" : "ZU NIEDRIG"} |`); }
-      for (const [was, fg, min] of pruefListe(satz)) {
-        const w = ms.map((m) => [kontrastA(rgb(fg), m), m]).sort((x, y) => x[0] - y[0])[0];
-        const ok = w[0] >= min; if (!ok) fehler++;
-        if (text.startsWith("Glas")) schwaechster[id] = Math.min(schwaechster[id] ?? 99, w[0] / min * 4.5 > 0 ? w[0] : w[0]);
-        glasZ.push(`| ${id} | ${name}, ${text} | ${was} | ${fg} auf ${hex(w[1])} | ${w[0].toFixed(2)} | ${min} | ${ok ? "ok" : "ZU NIEDRIG"} |`);
+  { const k = contrast(th.border, th.g.base); borderZ.push(`| ${id} | Tile border ${th.border} (30 % color ${th.card}) on background ${th.g.base} | ${k.toFixed(2)} | 3 | ${k >= 3 ? "ok" : "TOO LOW"} |`); if (k < 3) error++; }
+  check(id, "Card against background (surface recognizable)", th.k.panel, th.g.base, 3);
+  // Glass: every check against the worst blend color (minimum over all points of the background; dialogs under the scrim, dialogs/menus also over card glass)
+  const NAMES = { card: "Card/bar", dialog: "Dialog", menu: "Menu/notice" };
+  for (const [gr, r] of Object.entries(th.groups)) {
+    const name = NAMES[gr], pole = r.change ? "text polarity switched" : "polarity of the card";
+    for (const [bundle, ms, text] of [[r.k, r.ms, `Glass ${r.alpha} (${pole})`], [th.k, mixColors(th, gr, FALLBACK), `Fallback ${FALLBACK} (base set)`]]) {
+      { const hv = contrast(bundle.s1, bundle.s2); if (hv < MIN_HIERARCHY) error++; glassZ.push(`| ${id} | ${name}, ${text} | Hierarchy primary/secondary | ${bundle.s1} to ${bundle.s2} | ${hv.toFixed(2)} | ${MIN_HIERARCHY} | ${hv >= MIN_HIERARCHY ? "ok" : "TOO LOW"} |`); }
+      for (const [was, fg, min] of checkList(bundle)) {
+        const w = ms.map((m) => [contrastA(rgb(fg), m), m]).sort((x, y) => x[0] - y[0])[0];
+        const ok = w[0] >= min; if (!ok) error++;
+        if (text.startsWith("Glass")) weakest[id] = Math.min(weakest[id] ?? 99, w[0] / min * 4.5 > 0 ? w[0] : w[0]);
+        glassZ.push(`| ${id} | ${name}, ${text} | ${was} | ${fg} on ${hex(w[1])} | ${w[0].toFixed(2)} | ${min} | ${ok ? "ok" : "TOO LOW"} |`);
       }
     }
-    const hg = th.struktur.punkte, wk = { karte: "wunschPanel", dialog: "wunschOverlay", menue: "wunschMenue" }[gr];
-    glasKante.push(`| ${id} | ${name} | ${th.glas.blur} px / ${th.glas.sat} | ${th.glas[wk]} | ${r.alpha} | ${r.wechsel ? "ja" : "nein"} | ${Math.min(...r.ms.map((m, i) => kontrastA(m, hg[i % hg.length]))).toFixed(2)} |`);
-    for (const [n, c] of Object.entries(LINIEN)) { const k = Math.min(...r.ms.map((m) => kontrastA(rgb(c), m))); glasLinienM[n] = Math.min(glasLinienM[n] ?? 99, k); }
+    const hg = th.structure.points, wk = { card: "desiredPanel", dialog: "desiredOverlay", menu: "desiredMenu" }[gr];
+    glassBorder.push(`| ${id} | ${name} | ${th.glass.blur} px / ${th.glass.sat} | ${th.glass[wk]} | ${r.alpha} | ${r.change ? "yes" : "no"} | ${Math.min(...r.ms.map((m, i) => contrastA(m, hg[i % hg.length]))).toFixed(2)} |`);
+    for (const [n, c] of Object.entries(LINES)) { const k = Math.min(...r.ms.map((m) => contrastA(rgb(c), m))); glassLinesM[n] = Math.min(glassLinesM[n] ?? 99, k); }
   }
-  for (const [n, c] of Object.entries(LINIEN)) { const k = glasLinienM[n]; glasLinien.push(`| ${id} | ${n} | ${c} | ${k.toFixed(2)} | ${k >= 3 ? "ok" : "schwach (im Farbwähler gekennzeichnet)"} |`); delete glasLinienM[n]; }
-  // Achsen- und Gitterfarben des Diagramms: Text sekundär (Achsen) steht oben in der Glas-Prüfung; Gitter ist Zierlinie (Rand 18 %), kein Informationsträger
-  for (const [n, c] of Object.entries(LINIEN)) { const k = Math.min(kontrast(c, th.g.grund), kontrast(c, th.toenung), kontrast(c, th.atmos), kontrast(c, th.glow), kontrast(c, th.chip)); offenZ.push(`| ${id} | ${n} | ${c} auf ${th.g.grund} / ${th.toenung} | ${k.toFixed(2)} | ${k >= 3 ? "ok" : "schwach (im Farbwähler gekennzeichnet)"} |`); }
-  for (const [n, c] of Object.entries(LINIEN)) { const k = kontrast(c, th.k.panel); linienZ.push(`| ${id} | ${n} | ${c} auf ${th.k.panel} | ${k.toFixed(2)} | ${k >= 3 ? "ok" : "schwach (im Farbwähler gekennzeichnet)"} |`); }
+  for (const [n, c] of Object.entries(LINES)) { const k = glassLinesM[n]; glassLines.push(`| ${id} | ${n} | ${c} | ${k.toFixed(2)} | ${k >= 3 ? "ok" : "weak (flagged in the color picker)"} |`); delete glassLinesM[n]; }
+  // Axis and grid colors of the chart: secondary text (axes) is in the glass check above; grid is a decorative line (border 18 %), not an information carrier
+  for (const [n, c] of Object.entries(LINES)) { const k = Math.min(contrast(c, th.g.base), contrast(c, th.tint), contrast(c, th.atmos), contrast(c, th.glow), contrast(c, th.chip)); openZ.push(`| ${id} | ${n} | ${c} on ${th.g.base} / ${th.tint} | ${k.toFixed(2)} | ${k >= 3 ? "ok" : "weak (flagged in the color picker)"} |`); }
+  for (const [n, c] of Object.entries(LINES)) { const k = contrast(c, th.k.panel); lineZ.push(`| ${id} | ${n} | ${c} on ${th.k.panel} | ${k.toFixed(2)} | ${k >= 3 ? "ok" : "weak (flagged in the color picker)"} |`); }
 }
 const logoZ = [];
 for (const [id, t] of Object.entries(T)) {
-  logoZ.push(`| ${id} | Logo-Schrift auf Logo-Grund | ${kontrast(LOGO.farbe, LOGO.grund).toFixed(2)} | Logo-Grund auf Leiste ${kontrast(LOGO.grund, t.k.panel).toFixed(2)} | Farbton-Abstand Logo zu Akzent ${Math.min(Math.abs(hue(LOGO.farbe) - hue(t.k.akzent)), 360 - Math.abs(hue(LOGO.farbe) - hue(t.k.akzent)))} Grad (Logo ${hue(LOGO.farbe)}, Akzent ${hue(t.k.akzent)}) |`);
+  logoZ.push(`| ${id} | Logo text on logo background | ${contrast(LOGO.color, LOGO.base).toFixed(2)} | logo background on bar ${contrast(LOGO.base, t.k.panel).toFixed(2)} | hue distance logo to accent ${Math.min(Math.abs(hue(LOGO.color) - hue(t.k.accent)), 360 - Math.abs(hue(LOGO.color) - hue(t.k.accent)))} degrees (logo ${hue(LOGO.color)}, accent ${hue(t.k.accent)}) |`);
 }
-console.log(linienZ.filter((z) => z.includes("schwach")).length + " Linienfarben schwach auf einer Kartenfläche (nur Hinweis)");
-console.log(zeilen.filter((z) => z.includes("ZU NIEDRIG")).join("\n") || "Alle Kontrastprüfungen bestanden");
+console.log(lineZ.filter((z) => z.includes("weak")).length + " line colors weak on a card surface (note only)");
+console.log(table_rows.filter((z) => z.includes("TOO LOW")).join("\n") || "All contrast checks passed");
 console.log(logoZ.join("\n"));
-console.log("Anpassung: " + JSON.stringify(ANPASSUNG));
-console.log("Offene Prüfungen der Ableitung: " + JSON.stringify(Object.fromEntries(Object.entries(T).map(([i, t]) => [i, t.fehler]))));
-console.log("Ableitung ohne Handwerte: " + ohneHand.join("; "));
-console.log("Schwächster Glas-Kontrast: " + JSON.stringify(Object.fromEntries(Object.entries(schwaechster).map(([i, v]) => [i, +v.toFixed(2)]))));
-console.log("Wechsel: " + JSON.stringify(Object.fromEntries(Object.entries(T).map(([i, t]) => [i, Object.entries(t.gruppen).filter(([, r]) => r.wechsel).map(([n]) => n)]))));
-console.log("Glas: " + Object.entries(T).map(([i, t]) => `${i} Karte ${t.glas.panel} / Dialog ${t.glas.overlay} / Menü ${t.glas.menue}`).join("; "));
-// Paletten des Theme-Designers (src/theme/paletten.json): die Gruppe METR muss exakt die drei Grundfarben der festen Themes tragen
+console.log("Adjustment: " + JSON.stringify(ADJUSTMENT));
+console.log("Open checks of the derivation: " + JSON.stringify(Object.fromEntries(Object.entries(T).map(([i, t]) => [i, t.error]))));
+console.log("Derivation without manual values: " + withoutManual.join("; "));
+console.log("Weakest glass contrast: " + JSON.stringify(Object.fromEntries(Object.entries(weakest).map(([i, v]) => [i, +v.toFixed(2)]))));
+console.log("Switch: " + JSON.stringify(Object.fromEntries(Object.entries(T).map(([i, t]) => [i, Object.entries(t.groups).filter(([, r]) => r.change).map(([n]) => n)]))));
+console.log("Glass: " + Object.entries(T).map(([i, t]) => `${i} card ${t.glass.panel} / dialog ${t.glass.overlay} / menu ${t.glass.menu}`).join("; "));
+// Palettes of the theme designer (src/theme/palettes.json): the METR group must carry exactly the three base colors of the fixed themes
 {
-  const pal = JSON.parse(readFileSync(path.resolve(hier, "../src/theme/paletten.json"), "utf8"));
-  const metr = pal.gruppen.find((g) => g.id === "metr")?.paletten ?? [];
-  const abw = Object.entries(BASIS).filter(([i, b]) => { const p = metr.find((x) => x.id === i); return !p || p.farben.join() !== [b.grund, b.karte, b.akzent].join(); }).map(([i]) => i);
-  if (abw.length || metr.length !== Object.keys(BASIS).length) { fehler++; console.log("Paletten: Gruppe METR weicht von den festen Themes ab: " + (abw.join(", ") || "Anzahl")); }
-  else console.log(`Paletten: ${pal.gruppen.reduce((n, g) => n + g.paletten.length, 0)} in ${pal.gruppen.length} Gruppen, Gruppe METR stimmt mit den festen Themes überein`);
+  const pal = JSON.parse(readFileSync(path.resolve(here, "../src/theme/palettes.json"), "utf8"));
+  const metr = pal.groups.find((g) => g.id === "metr")?.palettes ?? [];
+  const deviation = Object.entries(BASIS).filter(([i, b]) => { const p = metr.find((x) => x.id === i); return !p || p.colors.join() !== [b.base, b.card, b.accent].join(); }).map(([i]) => i);
+  if (deviation.length || metr.length !== Object.keys(BASIS).length) { error++; console.log("Palettes: METR group differs from the fixed themes: " + (deviation.join(", ") || "count")); }
+  else console.log(`Palettes: ${pal.groups.reduce((n, g) => n + g.palettes.length, 0)} in ${pal.groups.length} groups, METR group matches the fixed themes`);
 }
-if (process.argv.includes("--doku")) {
-  const d = path.resolve(hier, "../../tasks/themes"); mkdirSync(d, { recursive: true });
-  writeFileSync(path.join(d, "kontraste.md"), `# Kontraste der METR-Themes (WCAG AA)\n\nErzeugt durch web/dev/themes-mqtt.mjs --doku. Die Grundfarben sind je Theme fest gewählt; Schrift-, Rand-, Akzent-Text-, Fokus- und Statusfarben sind daraus abgeleitet.\n\n## Grundfarben und Quelle\n\n| Theme | 60 % Hintergrund | 30 % Karte (Glas) | 10 % Akzent |\n|---|---|---|---|\n${quellZ.join("\n")}\n\n Text mindestens 4,5:1, Bedienelemente und große Flächen mindestens 3:1.\n\n| Theme | Prüfung | Farben | Kontrast | Soll | Ergebnis |\n|---|---|---|---|---|---|\n${zeilen.join("\n")}\n\n## Logo\n\n| Theme | Prüfung | Kontrast | Plakette | Unterscheidung |\n|---|---|---|---|---|\n${logoZ.join("\n")}\n\n## Stil Kacheln: Rand der Kacheln (einzige Kartengrenze, mindestens 3:1 gegen den Hintergrund; Seitenleiste und Texte siehe Basissatz und Hintergrund)\n\n| Theme | Prüfung | Kontrast | Soll | Ergebnis |\n|---|---|---|---|---|\n${kanteZ.join("\n")}\n\n## Linienfarben im Stil Offen (Hintergrund und leichte Tönung; mindestens 3:1, sonst im Farbwähler gekennzeichnet)\n\n| Theme | Farbe | Farben | Kontrast min. | Ergebnis |\n|---|---|---|---|---|\n${offenZ.join("\n")}\n\n## Stil Glas: Prüfung gegen die ungünstigste Mischfarbe\n\nGlasfarbe mit Deckkraft über jedem Punkt des Hintergrunds (Grundfarbe und die drei Farbflächen; bei Dialog/Menü zusätzlich unter der dunklen Abdeckung). Je Zeile die schlechteste Mischfarbe.\n\n| Theme | Fläche | Prüfung | Farben | Kontrast | Soll | Ergebnis |\n|---|---|---|---|---|---|---|\n${glasZ.join("\n")}\n\n## Stil Glas: Einstellungen und Abgrenzung\n\nKontrast Glasfläche gegen den Hintergrund darunter (kleinster Wert, nur zur Einordnung; die Kante liefern Rand, Schatten und Blur).\n\n| Theme | Fläche | blur / Sättigung | Wunsch-Deckkraft | Deckkraft | Schrift-Polarität gewechselt | Abgrenzung min. |\n|---|---|---|---|---|---|---|\n${glasKante.join("\n")}\n\n## Stil Glas: Linienfarben gegen die Mischfarben (mindestens 3:1, sonst im Farbwähler gekennzeichnet)\n\n| Theme | Farbe | Farbwert | Kontrast min. | Ergebnis |\n|---|---|---|---|---|\n${glasLinien.join("\n")}\n\n## Linienfarben auf der Kartenfläche (Basissatz, voll gedeckt) (mindestens 3:1, sonst im Farbwähler gekennzeichnet)\n\n| Theme | Farbe | Farben | Kontrast | Ergebnis |\n|---|---|---|---|---|\n${linienZ.join("\n")}\n`);
+if (process.argv.includes("--docs")) {
+  const d = path.resolve(here, "../../tasks/themes"); mkdirSync(d, { recursive: true });
+  writeFileSync(path.join(d, "contrasts.md"), `# Contrasts of the METR themes (WCAG AA)\n\nGenerated by web/dev/themes-mqtt.mjs --docs. The base colors are fixed per theme; text, border, accent text, focus and status colors are derived from them.\n\n## Base colors and source\n\n| Theme | 60 % background | 30 % card (glass) | 10 % accent |\n|---|---|---|---|\n${quellZ.join("\n")}\n\n Text at least 4.5:1, controls and large surfaces at least 3:1.\n\n| Theme | Check | Colors | Contrast | Target | Result |\n|---|---|---|---|---|---|\n${table_rows.join("\n")}\n\n## Logo\n\n| Theme | Check | Contrast | Badge | Distinction |\n|---|---|---|---|---|\n${logoZ.join("\n")}\n\n## Tiles style: tile border (only card boundary, at least 3:1 against the background; sidebar and texts see base set and background)\n\n| Theme | Check | Contrast | Target | Result |\n|---|---|---|---|---|\n${borderZ.join("\n")}\n\n## Line colors in the open style (background and light tint; at least 3:1, otherwise flagged in the color picker)\n\n| Theme | Color | Colors | Contrast min. | Result |\n|---|---|---|---|---|\n${openZ.join("\n")}\n\n## Glass style: check against the worst blend color\n\nGlass color with opacity over every point of the background (base color and the three color areas; for dialog/menu additionally under the dark scrim). The worst blend color per row.\n\n| Theme | Surface | Check | Colors | Contrast | Target | Result |\n|---|---|---|---|---|---|---|\n${glassZ.join("\n")}\n\n## Glass style: settings and separation\n\nContrast of the glass surface against the background below it (smallest value, for orientation only; the edge comes from border, shadow and blur).\n\n| Theme | Surface | blur / saturation | Desired opacity | Opacity | Text polarity switched | Separation min. |\n|---|---|---|---|---|---|---|\n${glassBorder.join("\n")}\n\n## Glass style: line colors against the blend colors (at least 3:1, otherwise flagged in the color picker)\n\n| Theme | Color | Color value | Contrast min. | Result |\n|---|---|---|---|---|\n${glassLines.join("\n")}\n\n## Line colors on the card surface (base set, fully opaque) (at least 3:1, otherwise flagged in the color picker)\n\n| Theme | Color | Colors | Contrast | Result |\n|---|---|---|---|---|\n${lineZ.join("\n")}\n`);
 }
-process.exit(fehler ? 1 : 0);
+process.exit(error ? 1 : 0);

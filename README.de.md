@@ -61,11 +61,11 @@ Die Bilder zeigen Beispieldaten. Sie entstehen mit `web/dev/screenshots.mjs`. Di
 Öffne ein Terminal auf dem Rechner und gib ein:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/marchapunkt/metr/main/paket/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/marchapunkt/metr/main/package/install.sh | bash
 ```
 
 Lieber vorher lesen? Herunterladen, lesen, dann starten:
-`curl -fsSLO https://raw.githubusercontent.com/marchapunkt/metr/main/paket/install.sh`, danach `bash install.sh`.
+`curl -fsSLO https://raw.githubusercontent.com/marchapunkt/metr/main/package/install.sh`, danach `bash install.sh`.
 
 Das Skript legt den Ordner `~/metr` an, erzeugt Zufallspasswörter und den Schlüssel (alles in `.env`), lädt die
 Programme und startet sie. Am Ende zeigt es die Adresse, z. B. `http://192.0.2.20:8095`. Sicherungen landen im Ordner
@@ -86,7 +86,7 @@ Du brauchst Windows 10 oder 11 (64 Bit) und Docker Desktop mit WSL-2-Backend (St
 warte auf „Engine running“. Öffne dann **PowerShell** (ohne Administratorrechte) und gib ein:
 
 ```
-Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/marchapunkt/metr/main/paket/install.ps1 -OutFile install.ps1
+Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/marchapunkt/metr/main/package/install.ps1 -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
@@ -96,15 +96,15 @@ Schlüssel (nur dein Benutzer darf sie lesen), Images laden, starten, Adresse an
 `powershell -ExecutionPolicy Bypass -File .\install.ps1 -Port 9000 -Dir D:\metr` (Liste oben im Skript).
 
 Unterschied zu Linux: Die Sicherungen bleiben im Docker-Volume `backups`. In einen Ordner kopieren:
-`docker compose cp sicherung:/sicherung .\backups` im Installationsordner. Alle anderen Befehle dieser Anleitung
+`docker compose cp backup:/backup .\backups` im Installationsordner. Alle anderen Befehle dieser Anleitung
 (`docker compose …`) funktionieren unverändert in PowerShell (im Installationsordner, `cd $HOME\metr`).
 
 ## Installieren nur mit Docker Compose (jedes System)
 
-1. Ordner anlegen, `paket/docker-compose.yml` und `paket/.env.example` aus diesem Repository hineinlegen.
+1. Ordner anlegen, `package/docker-compose.yml` und `package/.env.example` aus diesem Repository hineinlegen.
 2. `.env.example` nach `.env` kopieren und die fünf Geheimnisse ausfüllen (`METR_SECRET_KEY`, `METR_DB_PASSWORD`,
    `METR_READER_PASSWORD`, `METR_AGENT_PASSWORD`, `METR_UPDATER_TOKEN`). Den Schlüssel liefert
-   `docker run --rm ghcr.io/marchapunkt/metr python -m app.geheim new-key`; die Passwörter sind beliebige lange
+   `docker run --rm ghcr.io/marchapunkt/metr python -m app.secret new-key`; die Passwörter sind beliebige lange
    Zufallsfolgen aus Buchstaben und Ziffern.
 3. `docker compose up -d`
 
@@ -116,13 +116,13 @@ Unterschied zu Linux: Die Sicherungen bleiben im Docker-Volume `backups`. In ein
 4. Unter Topics siehst du alles, was am Broker ankommt. Schalte die Werte ein, die du aufzeichnen willst.
 
 Passwort vergessen? Im Installationsordner:
-`docker compose exec db psql -U mqtt -d mqtt -c "DELETE FROM benutzer"` und danach `docker compose restart app`.
+`docker compose exec db psql -U mqtt -d mqtt -c "DELETE FROM app_user"` und danach `docker compose restart app`.
 Dann gilt wieder `admin` / `admin` mit Wechselzwang.
 
 ## Werte per HTTP senden (ohne MQTT)
 
 Unter Einstellungen › HTTP-Eingang legst du eine Quelle an. Trage dort die Adresse des Geräts ein, das senden darf.
-Das Gerät ruft dann z. B. `http://<rechner>:8098/eingang/<schlüssel>/heizung/vorlauf?wert=42.5` auf.
+Das Gerät ruft dann z. B. `http://<rechner>:8098/ingest/<schlüssel>/heating/flow?value=42.5` auf.
 Port 8098 ist nur für diese Aufrufe offen. Die Oberfläche zeigt die fertigen Befehle zum Kopieren.
 
 **Docker Desktop (Windows, macOS):** Die App sieht jeden Absender mit der Adresse des Docker-Netz-Gateways (z. B.
@@ -157,7 +157,7 @@ Zugangsschlüssel. Der Agent braucht die Adresse `http://<rechner>:8095/mcp` und
 
 ```
 cd ~/metr
-docker compose exec -T sicherung python -m app.sicherung jetzt vor-update
+docker compose exec -T backup python -m app.backup now pre-update
 docker compose pull
 docker compose up -d
 ```
@@ -171,7 +171,7 @@ und wer Docker steuert, hat volle Rechte am Rechner. Darum ist der Dienst eng be
 - Er hat keinen Port nach außen. Nur die App erreicht ihn im internen Compose-Netz.
 - Er verlangt einen eigenen Schlüssel (`METR_UPDATER_TOKEN` in `.env`). Der Browser kennt ihn nie.
 - Er kann genau drei Dinge in fester Reihenfolge: Datenbank sichern, neue Images laden, die Dienste `app`,
-  `collector` und `sicherung` neu starten. Es gibt keinen freien Befehl und keine Eingabe von außen.
+  `collector` und `backup` neu starten. Es gibt keinen freien Befehl und keine Eingabe von außen.
 - Er sieht den Installationsordner nur lesend (als `/install`) und ändert keine Einstellung und keine Version.
 
 Restrisiko: Wer die Images unter `ghcr.io/marchapunkt/` verändern könnte, käme über ein Update auf deinen Rechner; das
@@ -180,12 +180,12 @@ leer setzen, danach `docker compose up -d --remove-orphans`. Updates gehen dann 
 
 ## Sicherung
 
-Jeden Tag um 03:30 legt der Dienst `sicherung` eine Sicherung der Datenbank ab und behält die letzten 7
+Jeden Tag um 03:30 legt der Dienst `backup` eine Sicherung der Datenbank ab und behält die letzten 7
 (`METR_BACKUP_KEEP`). Vor jedem Update kommt eine dazu (die letzten 3 bleiben). Wo sie liegen, bestimmt
 `METR_BACKUP_VOLUME` in `.env`: Ordner `backups/` nach `install.sh`, Docker-Volume `backups` nach `install.ps1` oder
-mit `.env.example` (herauskopieren mit `docker compose cp sicherung:/sicherung ./backups`).
+mit `.env.example` (herauskopieren mit `docker compose cp backup:/backup ./backups`).
 Tägliche Sicherung abschalten: `METR_BACKUP_DAILY=off`. Sofort sichern:
-`docker compose exec -T sicherung python -m app.sicherung jetzt hand`.
+`docker compose exec -T backup python -m app.backup now manual`.
 
 Sichere auch die Datei `.env`. Sie enthält den Schlüssel `METR_SECRET_KEY`; ohne ihn lassen sich gespeicherte
 Broker-Passwörter nicht mehr lesen.
@@ -195,12 +195,12 @@ Broker-Passwörter nicht mehr lesen.
 
 ```
 cd ~/metr
-docker compose up -d db sicherung
+docker compose up -d db backup
 docker compose exec -T db psql -U mqtt -d postgres -c "DROP DATABASE IF EXISTS mqtt WITH (FORCE)" -c "CREATE DATABASE mqtt"
-# Rollen gibt es je Datenbankserver, sie stehen nicht in der Sicherung: zuerst anlegen
-docker compose exec -T db psql -U mqtt -d mqtt -c "CREATE ROLE leser NOLOGIN" -c "CREATE ROLE agent_schreiber NOLOGIN"
+# Rollen gibt es je Datenbankserver, sie stehen nicht in der Sicherung: zuerst create
+docker compose exec -T db psql -U mqtt -d mqtt -c "CREATE ROLE reader NOLOGIN" -c "CREATE ROLE agent_writer NOLOGIN"
 docker compose exec -T db psql -U mqtt -d mqtt -c "CREATE EXTENSION IF NOT EXISTS timescaledb" -c "SELECT timescaledb_pre_restore()"
-docker compose exec -T sicherung python -m app.sicherung restore taeglich-JJJJMMTT-HHMMSS.dump
+docker compose exec -T backup python -m app.backup restore daily-JJJJMMTT-HHMMSS.dump
 docker compose exec -T db psql -U mqtt -d mqtt -c "SELECT timescaledb_post_restore()"
 docker compose up -d
 ```
@@ -225,8 +225,8 @@ Standard ist die mitgelieferte Datenbank (Dienst `db`). Stattdessen kannst du ei
 - Eine leere Datenbank nur für METR und einen Benutzer, dem sie gehört. Die Erweiterung muss darin vorhanden sein
   oder vom Benutzer angelegt werden dürfen (`CREATE EXTENSION timescaledb`, meist einmal durch einen Administrator;
   `timescaledb` muss in `shared_preload_libraries` stehen).
-- Der Benutzer muss Rollen anlegen dürfen (`CREATEROLE`): METR legt `leser` (Lesezugang für Agenten) und
-  `agent_schreiber` (begrenztes Schreiben für Agenten) an und markiert sie mit dem Kommentar `METR`. Gibt es Rollen mit
+- Der Benutzer muss Rollen anlegen dürfen (`CREATEROLE`): METR legt `reader` (Lesezugang für Agenten) und
+  `agent_writer` (begrenztes Schreiben für Agenten) an und markiert sie mit dem Kommentar `METR`. Gibt es Rollen mit
   diesen Namen schon, die nicht von METR stammen, fasst es sie nicht an und meldet das.
 
 METR legt seine Tabellen nur in dieser einen Datenbank an und ändert sonst nichts am Server.
@@ -239,7 +239,7 @@ METR_DB_HOST=db.example.org
 METR_DB_PORT=5432
 METR_DB_NAME=metr
 METR_DB_USER=metr
-METR_DB_PASSWORD=<passwort>
+METR_DB_PASSWORD=<password>
 METR_DB_SSLMODE=require
 ```
 
@@ -248,7 +248,7 @@ enthalten. Beim Start prüft die App Verbindung, Versionen, Erweiterung und Rech
 Meldung im Protokoll (`docker compose logs app`) und unter Einstellungen › System, und die App versucht es alle 15 Sekunden
 erneut, ohne Absturzschleife. Das Passwort erscheint nie im Protokoll.
 
-**Sicherung:** Der Dienst `sicherung` sichert mit `pg_dump` 17 und dem normalen METR-Benutzer auch deinen
+**Sicherung:** Der Dienst `backup` sichert mit `pg_dump` 17 und dem normalen METR-Benutzer auch deinen
 Server (getestet mit einem Benutzer ohne Superuser-Recht), solange er PostgreSQL 17 oder älter ist. Bei einem neueren
 Server oder eigener Sicherung des Servers: `METR_BACKUP_DAILY=off`; die Sicherung ist dann deine Aufgabe. Die Sicherung
 vor einem Update per Knopf nutzt ebenfalls `pg_dump`.
@@ -261,17 +261,17 @@ Aggregates verloren). Ein Administrator macht es so:
    `SELECT timescaledb_pre_restore();`.
 2. Die Datei als Superuser laden, z. B. über den Sicherungsdienst von METR (er liest aus dem Sicherungsordner
    oder -Volume):
-   `docker compose exec -T -e METR_DB_USER=<superuser> -e METR_DB_PASSWORD=<sein passwort> sicherung python -m app.sicherung restore <datei>`
-3. `SELECT timescaledb_post_restore();` in der Datenbank, danach die Tabellen mit der Datei `paket/restore-owner.sql`
+   `docker compose exec -T -e METR_DB_USER=<superuser> -e METR_DB_PASSWORD=<sein password> backup python -m app.backup restore <file>`
+3. `SELECT timescaledb_post_restore();` in der Datenbank, danach die Tabellen mit der Datei `package/restore-owner.sql`
    aus diesem Repository an den METR-Benutzer zurückgeben: `psql -v owner=metr -d metr -f restore-owner.sql`
    (als Superuser).
 4. `docker compose up -d`. Meldungen über fehlende Rollen in Schritt 2 sind harmlos; METR setzt seine Rechte beim
    Start neu.
 
 **Vorhandene Daten umziehen** (kein automatischer Umzug): Sicherung mit
-`docker compose exec -T sicherung python -m app.sicherung jetzt hand`, `.env` wie oben auf deinen Server umstellen,
-dann die Datei `hand-….dump` wie beschrieben auf deinem Server zurückspielen. Die Daten der mitgelieferten Datenbank
-bleiben im Volume `daten`, bis du es entfernst.
+`docker compose exec -T backup python -m app.backup now manual`, `.env` wie oben auf deinen Server umstellen,
+dann die Datei `manual-….dump` wie beschrieben auf deinem Server zurückspielen. Die Daten der mitgelieferten Datenbank
+bleiben im Volume `data`, bis du es entfernst.
 
 ## Deinstallieren
 

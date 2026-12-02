@@ -104,5 +104,5 @@ jobs:
           generate_release_notes: true
           prerelease: ${{ steps.v.outputs.latest != 'true' }}
           files: |
-            paket/install.sh
-            paket/docker-compose.yml
+            package/install.sh
+            package/docker-compose.yml

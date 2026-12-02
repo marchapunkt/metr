@@ -16,8 +16,8 @@ For security problems do not open an issue: see `SECURITY.md`.
    ```
    bash tests/run.sh collector      # collector and HTTP input
    bash tests/run.sh mcp            # MCP interface
-   bash tests/run.sh paket          # install, login, update, backup
-   bash tests/run.sh oberflaeche    # web interface in a browser (needs npm ci and Playwright in web/)
+   bash tests/run.sh package          # install, login, update, backup
+   bash tests/run.sh ui    # web interface in a browser (needs npm ci and Playwright in web/)
    ```
 4. Add or change a test when you change behavior.
 5. Do not put private data in the repository: no real addresses, names, passwords or tokens.
@@ -28,4 +28,4 @@ By contributing you agree that your work is released under the MIT license of th
 
 - Backend: Python 3.13 (FastAPI), in `app/`. Dependencies: `requirements.txt`.
 - Web interface: React and TypeScript, in `web/` (`npm ci`, `npm run build`).
-- Texts exist in German and English (`web/src/texte/`). Change both.
+- Texts exist in German and English (`web/src/i18n/`). Change both.

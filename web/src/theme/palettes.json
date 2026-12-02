@@ -1,0 +1,2325 @@
+{
+ "hint": "Color palettes for the theme designer (Settings > Appearance > Custom theme). 220 palettes of four colors each in eleven groups, plus the six METR themes (background, foreground, accent; fixed order, checked in dev/themes-mqtt.mjs). Group names are in src/i18n.ts. No company or product names.",
+ "groups": [
+  {
+   "id": "metr",
+   "palettes": [
+    {
+     "id": "tahini",
+     "name": "Tahini",
+     "colors": [
+      "#DBD3BC",
+      "#1D2137",
+      "#FF6216"
+     ],
+     "layers": true
+    },
+    {
+     "id": "anthrazit",
+     "name": "Anthrazit",
+     "colors": [
+      "#232528",
+      "#C9C0B0",
+      "#00E2F2"
+     ],
+     "layers": true
+    },
+    {
+     "id": "pomelo",
+     "name": "Pomelo",
+     "colors": [
+      "#DD8EA3",
+      "#223532",
+      "#FFE01A"
+     ],
+     "layers": true
+    },
+    {
+     "id": "chocolate",
+     "name": "Chocolate",
+     "colors": [
+      "#3B2A22",
+      "#E8DCC8",
+      "#7FE3C2"
+     ],
+     "layers": true
+    },
+    {
+     "id": "cherry",
+     "name": "Cherry",
+     "colors": [
+      "#0B0B0C",
+      "#8A8D93",
+      "#C8102E"
+     ],
+     "layers": true
+    },
+    {
+     "id": "ivory",
+     "name": "Ivory",
+     "colors": [
+      "#F3ECE9",
+      "#234E4B",
+      "#EC6745"
+     ],
+     "layers": true
+    }
+   ]
+  },
+  {
+   "id": "digital",
+   "palettes": [
+    {
+     "id": "clear-modern",
+     "name": "Klar Modern",
+     "colors": [
+      "#F5F5F7",
+      "#1D1D1F",
+      "#AAAAAA",
+      "#007AFF"
+     ]
+    },
+    {
+     "id": "aubergine-verspielt",
+     "name": "Aubergine Verspielt",
+     "colors": [
+      "#4A154B",
+      "#E01E5A",
+      "#ECB22E",
+      "#36C5A7"
+     ]
+    },
+    {
+     "id": "paper-minimal",
+     "name": "Papier Minimal",
+     "colors": [
+      "#F7F6F3",
+      "#D9D0C7",
+      "#373737",
+      "#E07A5F"
+     ]
+    },
+    {
+     "id": "history-vivid",
+     "name": "Verlauf Lebhaft",
+     "colors": [
+      "#833AB4",
+      "#FD1D1D",
+      "#FCAF45",
+      "#FEEB77"
+     ]
+    },
+    {
+     "id": "blue-modern",
+     "name": "Blau Modern",
+     "colors": [
+      "#005BFF",
+      "#E6F0FF",
+      "#0F172A",
+      "#6366F1"
+     ]
+    },
+    {
+     "id": "green-fresh",
+     "name": "Grün Frisch",
+     "colors": [
+      "#1DB954",
+      "#0D2818",
+      "#D1FADF",
+      "#121212"
+     ]
+    },
+    {
+     "id": "red-strong",
+     "name": "Rot Kräftig",
+     "colors": [
+      "#E50914",
+      "#221F1F",
+      "#F5F5F1",
+      "#B81D24"
+     ]
+    },
+    {
+     "id": "coral-warm",
+     "name": "Koralle Warm",
+     "colors": [
+      "#FF5A5F",
+      "#FC642D",
+      "#484848",
+      "#767676"
+     ]
+    },
+    {
+     "id": "violet-sauber",
+     "name": "Violett Sauber",
+     "colors": [
+      "#635BFF",
+      "#0A2540",
+      "#F6F9FC",
+      "#00D4FF"
+     ]
+    },
+    {
+     "id": "colorful-creative",
+     "name": "Bunt Kreativ",
+     "colors": [
+      "#F24E1E",
+      "#A259FF",
+      "#1ABCFE",
+      "#0ACF83"
+     ]
+    },
+    {
+     "id": "indigo-dark",
+     "name": "Indigo Dunkel",
+     "colors": [
+      "#5865F2",
+      "#23272A",
+      "#99AAB5",
+      "#FFFFFF"
+     ]
+    },
+    {
+     "id": "purple-night",
+     "name": "Lila Nacht",
+     "colors": [
+      "#9146FF",
+      "#18181B",
+      "#EFEFF1",
+      "#BF94FF"
+     ]
+    },
+    {
+     "id": "cobalt-clear",
+     "name": "Kobalt Klar",
+     "colors": [
+      "#0061FF",
+      "#1E1919",
+      "#B4D0E7",
+      "#FFFFFF"
+     ]
+    },
+    {
+     "id": "schiefer-schlicht",
+     "name": "Schiefer Schlicht",
+     "colors": [
+      "#5E6AD2",
+      "#0D0E10",
+      "#E1E1E6",
+      "#8B8FA3"
+     ]
+    },
+    {
+     "id": "yellow-pop",
+     "name": "Gelb Pop",
+     "colors": [
+      "#FFFC00",
+      "#000000",
+      "#FFFFFF",
+      "#FF6B6B"
+     ]
+    },
+    {
+     "id": "signalrot",
+     "name": "Signalrot",
+     "colors": [
+      "#E60023",
+      "#111111",
+      "#EFEFEF",
+      "#767676"
+     ]
+    },
+    {
+     "id": "orange-contrast",
+     "name": "Orange Kontrast",
+     "colors": [
+      "#FF4500",
+      "#1A1A1B",
+      "#D7DADC",
+      "#0079D3"
+     ]
+    },
+    {
+     "id": "blue-pro",
+     "name": "Blau Profi",
+     "colors": [
+      "#0A66C2",
+      "#000000",
+      "#F3F2EF",
+      "#70B5F9"
+     ]
+    },
+    {
+     "id": "petrol-green",
+     "name": "Petrol Grün",
+     "colors": [
+      "#25D366",
+      "#075E54",
+      "#DCF8C6",
+      "#128C7E"
+     ]
+    },
+    {
+     "id": "sky-hell",
+     "name": "Himmel Hell",
+     "colors": [
+      "#1DA1F2",
+      "#14171A",
+      "#E1E8ED",
+      "#657786"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "warm",
+   "palettes": [
+    {
+     "id": "golden-hour",
+     "name": "Golden Hour",
+     "colors": [
+      "#FF9A00",
+      "#FF5E62",
+      "#FFC371",
+      "#2C1810"
+     ]
+    },
+    {
+     "id": "desert-dusk",
+     "name": "Desert Dusk",
+     "colors": [
+      "#EDC988",
+      "#D98E5A",
+      "#A85751",
+      "#3C1F2E"
+     ]
+    },
+    {
+     "id": "peach-sorbet",
+     "name": "Peach Sorbet",
+     "colors": [
+      "#FFD3A5",
+      "#FD6585",
+      "#FFAFBD",
+      "#5E2750"
+     ]
+    },
+    {
+     "id": "amber-glow",
+     "name": "Amber Glow",
+     "colors": [
+      "#FFB627",
+      "#FF9505",
+      "#E2711D",
+      "#CC5803"
+     ]
+    },
+    {
+     "id": "coral-reef",
+     "name": "Coral Reef",
+     "colors": [
+      "#FF6F61",
+      "#FFA45B",
+      "#FFD26F",
+      "#2E4057"
+     ]
+    },
+    {
+     "id": "sunset-beach",
+     "name": "Sunset Beach",
+     "colors": [
+      "#FF7E5F",
+      "#FEB47B",
+      "#FFDAC1",
+      "#355070"
+     ]
+    },
+    {
+     "id": "terracotta-warm",
+     "name": "Terracotta Warm",
+     "colors": [
+      "#E07856",
+      "#C05746",
+      "#8C4843",
+      "#F2D5C4"
+     ]
+    },
+    {
+     "id": "marigold-field",
+     "name": "Marigold Field",
+     "colors": [
+      "#F4A259",
+      "#F4E285",
+      "#5B8E7D",
+      "#BC4B51"
+     ]
+    },
+    {
+     "id": "copper-blush",
+     "name": "Copper Blush",
+     "colors": [
+      "#B87333",
+      "#DDA15E",
+      "#FEFAE0",
+      "#606C38"
+     ]
+    },
+    {
+     "id": "autumn-spice",
+     "name": "Autumn Spice",
+     "colors": [
+      "#D65108",
+      "#EF7B45",
+      "#F4B860",
+      "#291711"
+     ]
+    },
+    {
+     "id": "warm-ember",
+     "name": "Warm Ember",
+     "colors": [
+      "#EE964B",
+      "#F4D35E",
+      "#F95738",
+      "#0D3B66"
+     ]
+    },
+    {
+     "id": "tangerine-dream",
+     "name": "Tangerine Dream",
+     "colors": [
+      "#FF8C42",
+      "#FFB563",
+      "#FFDCA2",
+      "#3D315B"
+     ]
+    },
+    {
+     "id": "honey-cream",
+     "name": "Honey Cream",
+     "colors": [
+      "#F9C784",
+      "#FC7A57",
+      "#FCB07E",
+      "#48304D"
+     ]
+    },
+    {
+     "id": "burnt-sienna",
+     "name": "Burnt Sienna",
+     "colors": [
+      "#BC6C25",
+      "#DDA15E",
+      "#FEFAE0",
+      "#283618"
+     ]
+    },
+    {
+     "id": "sahara-sand",
+     "name": "Sahara Sand",
+     "colors": [
+      "#E9C46A",
+      "#F4A261",
+      "#E76F51",
+      "#264653"
+     ]
+    },
+    {
+     "id": "rustic-clay",
+     "name": "Rustic Clay",
+     "colors": [
+      "#CB997E",
+      "#DDBEA9",
+      "#FFE8D6",
+      "#6B705C"
+     ]
+    },
+    {
+     "id": "molten-gold",
+     "name": "Molten Gold",
+     "colors": [
+      "#FFBA08",
+      "#FAA307",
+      "#F48C06",
+      "#03071E"
+     ]
+    },
+    {
+     "id": "apricot-blush",
+     "name": "Apricot Blush",
+     "colors": [
+      "#FBC490",
+      "#F79256",
+      "#FBD1A2",
+      "#1D3557"
+     ]
+    },
+    {
+     "id": "firelight",
+     "name": "Firelight",
+     "colors": [
+      "#F08A5D",
+      "#B83B5E",
+      "#6A2C70",
+      "#F9ED69"
+     ]
+    },
+    {
+     "id": "cinnamon-toast",
+     "name": "Cinnamon Toast",
+     "colors": [
+      "#D4A276",
+      "#BC8A5F",
+      "#8B5A2B",
+      "#FDEFDC"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ocean",
+   "palettes": [
+    {
+     "id": "deep-sea",
+     "name": "Deep Sea",
+     "colors": [
+      "#03045E",
+      "#0077B6",
+      "#00B4D8",
+      "#90E0EF"
+     ]
+    },
+    {
+     "id": "arctic-ice",
+     "name": "Arctic Ice",
+     "colors": [
+      "#CAF0F8",
+      "#90E0EF",
+      "#48CAE4",
+      "#023E8A"
+     ]
+    },
+    {
+     "id": "teal-lagoon",
+     "name": "Teal Lagoon",
+     "colors": [
+      "#005F73",
+      "#0A9396",
+      "#94D2BD",
+      "#E9D8A6"
+     ]
+    },
+    {
+     "id": "nordic-fjord",
+     "name": "Nordic Fjord",
+     "colors": [
+      "#2B2D42",
+      "#8D99AE",
+      "#EDF2F4",
+      "#4A5859"
+     ]
+    },
+    {
+     "id": "glacier-blue",
+     "name": "Glacier Blue",
+     "colors": [
+      "#264653",
+      "#2A9D8F",
+      "#8AB17D",
+      "#E9C46A"
+     ]
+    },
+    {
+     "id": "misty-harbor",
+     "name": "Misty Harbor",
+     "colors": [
+      "#3D5A80",
+      "#98C1D9",
+      "#E0FBFC",
+      "#293241"
+     ]
+    },
+    {
+     "id": "cerulean-wave",
+     "name": "Cerulean Wave",
+     "colors": [
+      "#006BA6",
+      "#0496FF",
+      "#FFBC42",
+      "#1B2A41"
+     ]
+    },
+    {
+     "id": "aqua-marine",
+     "name": "Aqua Marine",
+     "colors": [
+      "#1A759F",
+      "#34A0A4",
+      "#76C893",
+      "#D9ED92"
+     ]
+    },
+    {
+     "id": "frost-bite",
+     "name": "Frost Bite",
+     "colors": [
+      "#DEE2FF",
+      "#B8C0FF",
+      "#C8B6FF",
+      "#2C2A4A"
+     ]
+    },
+    {
+     "id": "steel-blue",
+     "name": "Steel Blue",
+     "colors": [
+      "#457B9D",
+      "#A8DADC",
+      "#F1FAEE",
+      "#1D3557"
+     ]
+    },
+    {
+     "id": "deep-ocean",
+     "name": "Deep Ocean",
+     "colors": [
+      "#012A4A",
+      "#013A63",
+      "#01497C",
+      "#61A5C2"
+     ]
+    },
+    {
+     "id": "cyan-splash",
+     "name": "Cyan Splash",
+     "colors": [
+      "#00A8E8",
+      "#007EA7",
+      "#003459",
+      "#00171F"
+     ]
+    },
+    {
+     "id": "winter-sky",
+     "name": "Winter Sky",
+     "colors": [
+      "#8ECAE6",
+      "#219EBC",
+      "#023047",
+      "#FFB703"
+     ]
+    },
+    {
+     "id": "turquoise-bay",
+     "name": "Turquoise Bay",
+     "colors": [
+      "#0FA3B1",
+      "#B5E2FA",
+      "#F9F7F3",
+      "#EDDEA4"
+     ]
+    },
+    {
+     "id": "mariner-deep",
+     "name": "Mariner Deep",
+     "colors": [
+      "#22223B",
+      "#4A4E69",
+      "#9A8C98",
+      "#C9ADA7"
+     ]
+    },
+    {
+     "id": "seafoam-mist",
+     "name": "Seafoam Mist",
+     "colors": [
+      "#40916C",
+      "#52B788",
+      "#74C69D",
+      "#D8F3DC"
+     ]
+    },
+    {
+     "id": "blue-steel",
+     "name": "Blue Steel",
+     "colors": [
+      "#1B263B",
+      "#415A77",
+      "#778DA9",
+      "#E0E1DD"
+     ]
+    },
+    {
+     "id": "polar-night",
+     "name": "Polar Night",
+     "colors": [
+      "#2E3440",
+      "#3B4252",
+      "#88C0D0",
+      "#ECEFF4"
+     ]
+    },
+    {
+     "id": "tidal-pool",
+     "name": "Tidal Pool",
+     "colors": [
+      "#006D77",
+      "#83C5BE",
+      "#EDF6F9",
+      "#FFDDD2"
+     ]
+    },
+    {
+     "id": "ice-crystal",
+     "name": "Ice Crystal",
+     "colors": [
+      "#E3F2FD",
+      "#90CAF9",
+      "#42A5F5",
+      "#0D47A1"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wald",
+   "palettes": [
+    {
+     "id": "forest-canopy",
+     "name": "Forest Canopy",
+     "colors": [
+      "#2D6A4F",
+      "#40916C",
+      "#95D5B2",
+      "#081C15"
+     ]
+    },
+    {
+     "id": "moss-stone",
+     "name": "Moss Stone",
+     "colors": [
+      "#606C38",
+      "#283618",
+      "#FEFAE0",
+      "#DDA15E"
+     ]
+    },
+    {
+     "id": "pine-grove",
+     "name": "Pine Grove",
+     "colors": [
+      "#1B4332",
+      "#2D6A4F",
+      "#74C69D",
+      "#B7E4C7"
+     ]
+    },
+    {
+     "id": "sage-meadow",
+     "name": "Sage Meadow",
+     "colors": [
+      "#84A98C",
+      "#52796F",
+      "#354F52",
+      "#CAD2C5"
+     ]
+    },
+    {
+     "id": "olive-branch",
+     "name": "Olive Branch",
+     "colors": [
+      "#797D62",
+      "#9B9B7A",
+      "#D9AE94",
+      "#4D4D4D"
+     ]
+    },
+    {
+     "id": "fern-forest",
+     "name": "Fern Forest",
+     "colors": [
+      "#31572C",
+      "#4F772D",
+      "#90A955",
+      "#ECF39E"
+     ]
+    },
+    {
+     "id": "woodland-earth",
+     "name": "Woodland Earth",
+     "colors": [
+      "#582F0E",
+      "#7F4F24",
+      "#936639",
+      "#A68A64"
+     ]
+    },
+    {
+     "id": "emerald-depths",
+     "name": "Emerald Depths",
+     "colors": [
+      "#004B23",
+      "#006400",
+      "#38B000",
+      "#9EF01A"
+     ]
+    },
+    {
+     "id": "herb-garden",
+     "name": "Herb Garden",
+     "colors": [
+      "#344E41",
+      "#3A5A40",
+      "#588157",
+      "#A3B18A"
+     ]
+    },
+    {
+     "id": "juniper-mist",
+     "name": "Juniper Mist",
+     "colors": [
+      "#2C5F2D",
+      "#97BC62",
+      "#D4E09B",
+      "#1E3D24"
+     ]
+    },
+    {
+     "id": "bamboo-grove",
+     "name": "Bamboo Grove",
+     "colors": [
+      "#606C38",
+      "#A7C957",
+      "#F2E8CF",
+      "#386641"
+     ]
+    },
+    {
+     "id": "deep-jungle",
+     "name": "Deep Jungle",
+     "colors": [
+      "#132A13",
+      "#31572C",
+      "#4F772D",
+      "#90A955"
+     ]
+    },
+    {
+     "id": "willow-grey",
+     "name": "Willow Grey",
+     "colors": [
+      "#B5C99A",
+      "#97A97C",
+      "#87986A",
+      "#38470B"
+     ]
+    },
+    {
+     "id": "mountain-pine",
+     "name": "Mountain Pine",
+     "colors": [
+      "#25523B",
+      "#3E6259",
+      "#89AAE6",
+      "#3B28CC"
+     ]
+    },
+    {
+     "id": "cypress-shade",
+     "name": "Cypress Shade",
+     "colors": [
+      "#2F3E46",
+      "#354F52",
+      "#52796F",
+      "#84A98C"
+     ]
+    },
+    {
+     "id": "verdant-field",
+     "name": "Verdant Field",
+     "colors": [
+      "#38A700",
+      "#2E7D32",
+      "#66BB6A",
+      "#1B5E20"
+     ]
+    },
+    {
+     "id": "basil-leaf",
+     "name": "Basil Leaf",
+     "colors": [
+      "#557153",
+      "#7D8F69",
+      "#A9AF7E",
+      "#E6E5A3"
+     ]
+    },
+    {
+     "id": "clover-patch",
+     "name": "Clover Patch",
+     "colors": [
+      "#386C0B",
+      "#589E13",
+      "#7BAE37",
+      "#052F0C"
+     ]
+    },
+    {
+     "id": "timber-wolf",
+     "name": "Timber Wolf",
+     "colors": [
+      "#463F3A",
+      "#8A817C",
+      "#BCB8B1",
+      "#F4F3EE"
+     ]
+    },
+    {
+     "id": "camo-green",
+     "name": "Camo Green",
+     "colors": [
+      "#4B5320",
+      "#78866B",
+      "#C2B280",
+      "#3D2B1F"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "pastel",
+   "palettes": [
+    {
+     "id": "cotton-candy",
+     "name": "Cotton Candy",
+     "colors": [
+      "#FFAFCC",
+      "#FFC8DD",
+      "#BDE0FE",
+      "#A2D2FF"
+     ]
+    },
+    {
+     "id": "macaron-mix",
+     "name": "Macaron Mix",
+     "colors": [
+      "#CDB4DB",
+      "#FFC8DD",
+      "#FFAFCC",
+      "#BDE0FE"
+     ]
+    },
+    {
+     "id": "baby-bloom",
+     "name": "Baby Bloom",
+     "colors": [
+      "#FDE2E4",
+      "#FAD2E1",
+      "#E2ECE9",
+      "#BEE1E6"
+     ]
+    },
+    {
+     "id": "soft-serve",
+     "name": "Soft Serve",
+     "colors": [
+      "#F7EDE2",
+      "#F5CAC3",
+      "#84A59D",
+      "#F28482"
+     ]
+    },
+    {
+     "id": "powder-puff",
+     "name": "Powder Puff",
+     "colors": [
+      "#EAE4E9",
+      "#FFF1E6",
+      "#FDE2E4",
+      "#FAD2E1"
+     ]
+    },
+    {
+     "id": "lavender-haze",
+     "name": "Lavender Haze",
+     "colors": [
+      "#E0BBE4",
+      "#957DAD",
+      "#D291BC",
+      "#FEC8D8"
+     ]
+    },
+    {
+     "id": "mint-whisper",
+     "name": "Mint Whisper",
+     "colors": [
+      "#B8F2E6",
+      "#AED9E0",
+      "#FFA69E",
+      "#5E6472"
+     ]
+    },
+    {
+     "id": "peachy-keen",
+     "name": "Peachy Keen",
+     "colors": [
+      "#FFCFD2",
+      "#FDE4CF",
+      "#FBF8CC",
+      "#B9FBC0"
+     ]
+    },
+    {
+     "id": "dreamy-cloud",
+     "name": "Dreamy Cloud",
+     "colors": [
+      "#CDEAC0",
+      "#B8DBD9",
+      "#586F7C",
+      "#F4F4F9"
+     ]
+    },
+    {
+     "id": "sorbet-swirl",
+     "name": "Sorbet Swirl",
+     "colors": [
+      "#FFB5A7",
+      "#FCD5CE",
+      "#F8EDEB",
+      "#D8E2DC"
+     ]
+    },
+    {
+     "id": "blush-petal",
+     "name": "Blush Petal",
+     "colors": [
+      "#F9DCC4",
+      "#FEC89A",
+      "#FFB4A2",
+      "#FFCDB2"
+     ]
+    },
+    {
+     "id": "pale-sky",
+     "name": "Pale Sky",
+     "colors": [
+      "#CDDAFD",
+      "#DFE7FD",
+      "#BEE1E6",
+      "#EAE4E9"
+     ]
+    },
+    {
+     "id": "gentle-pink",
+     "name": "Gentle Pink",
+     "colors": [
+      "#FFE5EC",
+      "#FFC2D1",
+      "#FFB3C6",
+      "#FF8FAB"
+     ]
+    },
+    {
+     "id": "soft-sage",
+     "name": "Soft Sage",
+     "colors": [
+      "#D8E2DC",
+      "#FFE5D9",
+      "#FFCAD4",
+      "#F4ACB7"
+     ]
+    },
+    {
+     "id": "milky-way",
+     "name": "Milky Way",
+     "colors": [
+      "#F1E3D3",
+      "#C7DBDA",
+      "#99C1B9",
+      "#8E9AAF"
+     ]
+    },
+    {
+     "id": "lilac-dream",
+     "name": "Lilac Dream",
+     "colors": [
+      "#D4C5F9",
+      "#EAE2F8",
+      "#F3E8FF",
+      "#B79CED"
+     ]
+    },
+    {
+     "id": "vanilla-cream",
+     "name": "Vanilla Cream",
+     "colors": [
+      "#FBF7F0",
+      "#F0E4D7",
+      "#DCC9B6",
+      "#A79277"
+     ]
+    },
+    {
+     "id": "pistachio-soft",
+     "name": "Pistachio Soft",
+     "colors": [
+      "#DDE5B6",
+      "#ADC178",
+      "#F0EAD2",
+      "#A98467"
+     ]
+    },
+    {
+     "id": "rose-water",
+     "name": "Rose Water",
+     "colors": [
+      "#F7CAC9",
+      "#F7E7CE",
+      "#DEC2CB",
+      "#92A8D1"
+     ]
+    },
+    {
+     "id": "baby-blue-sky",
+     "name": "Baby Blue Sky",
+     "colors": [
+      "#A0C4FF",
+      "#BDB2FF",
+      "#CAFFBF",
+      "#FDFFB6"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "neon",
+   "palettes": [
+    {
+     "id": "electric-pop",
+     "name": "Electric Pop",
+     "colors": [
+      "#FF006E",
+      "#FB5607",
+      "#FFBE0B",
+      "#3A86FF"
+     ]
+    },
+    {
+     "id": "cyber-neon",
+     "name": "Cyber Neon",
+     "colors": [
+      "#08F7FE",
+      "#09FBD3",
+      "#FE53BB",
+      "#F5D300"
+     ]
+    },
+    {
+     "id": "vivid-rush",
+     "name": "Vivid Rush",
+     "colors": [
+      "#E71D36",
+      "#FF9F1C",
+      "#2EC4B6",
+      "#011627"
+     ]
+    },
+    {
+     "id": "laser-beam",
+     "name": "Laser Beam",
+     "colors": [
+      "#FF1493",
+      "#00FFFF",
+      "#FFFF00",
+      "#000000"
+     ]
+    },
+    {
+     "id": "bold-neon",
+     "name": "Bold Neon",
+     "colors": [
+      "#7209B7",
+      "#F72585",
+      "#4CC9F0",
+      "#3A0CA3"
+     ]
+    },
+    {
+     "id": "punchy-bright",
+     "name": "Punchy Bright",
+     "colors": [
+      "#FF3366",
+      "#FF6B35",
+      "#F7C548",
+      "#1B98E0"
+     ]
+    },
+    {
+     "id": "retro-wave",
+     "name": "Retro Wave",
+     "colors": [
+      "#FF00A0",
+      "#00F0FF",
+      "#B026FF",
+      "#0D0221"
+     ]
+    },
+    {
+     "id": "candy-neon",
+     "name": "Candy Neon",
+     "colors": [
+      "#FF499E",
+      "#D264B6",
+      "#A480CF",
+      "#779BE7"
+     ]
+    },
+    {
+     "id": "rave-glow",
+     "name": "Rave Glow",
+     "colors": [
+      "#39FF14",
+      "#FF073A",
+      "#0FF0FC",
+      "#150050"
+     ]
+    },
+    {
+     "id": "vibrant-punch",
+     "name": "Vibrant Punch",
+     "colors": [
+      "#EF476F",
+      "#FFD166",
+      "#06D6A0",
+      "#118AB2"
+     ]
+    },
+    {
+     "id": "hyper-color",
+     "name": "Hyper Color",
+     "colors": [
+      "#F900BF",
+      "#BEF900",
+      "#00F5FF",
+      "#4E00F9"
+     ]
+    },
+    {
+     "id": "neon-jungle",
+     "name": "Neon Jungle",
+     "colors": [
+      "#00FF87",
+      "#60EFFF",
+      "#FF6EC7",
+      "#0A0A0A"
+     ]
+    },
+    {
+     "id": "fluoro-fun",
+     "name": "Fluoro Fun",
+     "colors": [
+      "#CCFF00",
+      "#FF00CC",
+      "#00CCFF",
+      "#1A0033"
+     ]
+    },
+    {
+     "id": "bright-spark",
+     "name": "Bright Spark",
+     "colors": [
+      "#F94144",
+      "#F3722C",
+      "#F9C74F",
+      "#43AA8B"
+     ]
+    },
+    {
+     "id": "electric-dream",
+     "name": "Electric Dream",
+     "colors": [
+      "#8338EC",
+      "#3A86FF",
+      "#FF006E",
+      "#FFBE0B"
+     ]
+    },
+    {
+     "id": "zap-energy",
+     "name": "Zap Energy",
+     "colors": [
+      "#FDE24F",
+      "#FF6B6B",
+      "#4ECDC4",
+      "#1A535C"
+     ]
+    },
+    {
+     "id": "nightclub",
+     "name": "Nightclub",
+     "colors": [
+      "#FF00FF",
+      "#00FFFF",
+      "#FFFF00",
+      "#191919"
+     ]
+    },
+    {
+     "id": "plasma-glow",
+     "name": "Plasma Glow",
+     "colors": [
+      "#F20089",
+      "#DB00B6",
+      "#A100F2",
+      "#6A00F4"
+     ]
+    },
+    {
+     "id": "turbo-bright",
+     "name": "Turbo Bright",
+     "colors": [
+      "#FF5400",
+      "#FF6D00",
+      "#FF8500",
+      "#390099"
+     ]
+    },
+    {
+     "id": "radioactive",
+     "name": "Radioactive",
+     "colors": [
+      "#B4FF00",
+      "#00FF66",
+      "#00FFCC",
+      "#0D0D0D"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dark",
+   "palettes": [
+    {
+     "id": "midnight-noir",
+     "name": "Midnight Noir",
+     "colors": [
+      "#0B090A",
+      "#161A1D",
+      "#660708",
+      "#BA181B"
+     ]
+    },
+    {
+     "id": "charcoal-ember",
+     "name": "Charcoal Ember",
+     "colors": [
+      "#212529",
+      "#495057",
+      "#ADB5BD",
+      "#E9ECEF"
+     ]
+    },
+    {
+     "id": "gothic-rose",
+     "name": "Gothic Rose",
+     "colors": [
+      "#1A1423",
+      "#372549",
+      "#774C60",
+      "#B75D69"
+     ]
+    },
+    {
+     "id": "deep-shadow",
+     "name": "Deep Shadow",
+     "colors": [
+      "#10002B",
+      "#240046",
+      "#3C096C",
+      "#5A189A"
+     ]
+    },
+    {
+     "id": "obsidian",
+     "name": "Obsidian",
+     "colors": [
+      "#000000",
+      "#14213D",
+      "#FCA311",
+      "#E5E5E5"
+     ]
+    },
+    {
+     "id": "dark-wine",
+     "name": "Dark Wine",
+     "colors": [
+      "#2B2118",
+      "#54162B",
+      "#831D3C",
+      "#C9184A"
+     ]
+    },
+    {
+     "id": "ink-well",
+     "name": "Ink Well",
+     "colors": [
+      "#03045E",
+      "#023E8A",
+      "#0077B6",
+      "#0096C7"
+     ]
+    },
+    {
+     "id": "smoky-quartz",
+     "name": "Smoky Quartz",
+     "colors": [
+      "#25171A",
+      "#4E3D42",
+      "#7D6167",
+      "#BCA3A8"
+     ]
+    },
+    {
+     "id": "vampire",
+     "name": "Vampire",
+     "colors": [
+      "#0D0D0D",
+      "#260101",
+      "#590202",
+      "#8C0303"
+     ]
+    },
+    {
+     "id": "slate-storm",
+     "name": "Slate Storm",
+     "colors": [
+      "#0F0F0F",
+      "#2D2D2D",
+      "#5C5C5C",
+      "#8A8A8A"
+     ]
+    },
+    {
+     "id": "dark-forest",
+     "name": "Dark Forest",
+     "colors": [
+      "#0A0F0D",
+      "#1B2D2A",
+      "#2C4A47",
+      "#3E6660"
+     ]
+    },
+    {
+     "id": "bruised-purple",
+     "name": "Bruised Purple",
+     "colors": [
+      "#10002B",
+      "#3C096C",
+      "#7B2CBF",
+      "#9D4EDD"
+     ]
+    },
+    {
+     "id": "coal-fire",
+     "name": "Coal Fire",
+     "colors": [
+      "#1A1A1D",
+      "#4E4E50",
+      "#6F2232",
+      "#950740"
+     ]
+    },
+    {
+     "id": "night-ocean",
+     "name": "Night Ocean",
+     "colors": [
+      "#0B132B",
+      "#1C2541",
+      "#3A506B",
+      "#5BC0BE"
+     ]
+    },
+    {
+     "id": "espresso",
+     "name": "Espresso",
+     "colors": [
+      "#1B1212",
+      "#3C2A21",
+      "#5C3D2E",
+      "#B85C38"
+     ]
+    },
+    {
+     "id": "deep-plum",
+     "name": "Deep Plum",
+     "colors": [
+      "#0F0A0A",
+      "#2C0703",
+      "#5C164E",
+      "#9C3587"
+     ]
+    },
+    {
+     "id": "onyx-shine",
+     "name": "Onyx Shine",
+     "colors": [
+      "#0A0908",
+      "#22333B",
+      "#5E503F",
+      "#C6AC8F"
+     ]
+    },
+    {
+     "id": "storm-cloud",
+     "name": "Storm Cloud",
+     "colors": [
+      "#191A1D",
+      "#2E3033",
+      "#4C4F54",
+      "#9CA3AF"
+     ]
+    },
+    {
+     "id": "blackout",
+     "name": "Blackout",
+     "colors": [
+      "#000000",
+      "#0D1B2A",
+      "#1B263B",
+      "#415A77"
+     ]
+    },
+    {
+     "id": "dark-matter",
+     "name": "Dark Matter",
+     "colors": [
+      "#03071E",
+      "#370617",
+      "#6A040F",
+      "#9D0208"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "retro",
+   "palettes": [
+    {
+     "id": "70s-groove",
+     "name": "70s Groove",
+     "colors": [
+      "#D5896F",
+      "#DAB49D",
+      "#829399",
+      "#70A9A1"
+     ]
+    },
+    {
+     "id": "vintage-film",
+     "name": "Vintage Film",
+     "colors": [
+      "#EAD7C3",
+      "#C89F81",
+      "#A8763E",
+      "#5F4B32"
+     ]
+    },
+    {
+     "id": "retro-diner",
+     "name": "Retro Diner",
+     "colors": [
+      "#E63946",
+      "#F1FAEE",
+      "#A8DADC",
+      "#457B9D"
+     ]
+    },
+    {
+     "id": "old-school",
+     "name": "Old School",
+     "colors": [
+      "#EDE0D4",
+      "#E6CCB2",
+      "#DDB892",
+      "#7F5539"
+     ]
+    },
+    {
+     "id": "faded-denim",
+     "name": "Faded Denim",
+     "colors": [
+      "#6E7F80",
+      "#536872",
+      "#708090",
+      "#C0C0C0"
+     ]
+    },
+    {
+     "id": "mustard-era",
+     "name": "Mustard Era",
+     "colors": [
+      "#E8A87C",
+      "#C38D9E",
+      "#41B3A3",
+      "#E27D60"
+     ]
+    },
+    {
+     "id": "sepia-tone",
+     "name": "Sepia Tone",
+     "colors": [
+      "#704214",
+      "#8B5A2B",
+      "#C19A6B",
+      "#F0E6D2"
+     ]
+    },
+    {
+     "id": "vintage-rose",
+     "name": "Vintage Rose",
+     "colors": [
+      "#C08497",
+      "#B0AC97",
+      "#8CBCB9",
+      "#F7AF9D"
+     ]
+    },
+    {
+     "id": "classic-americana",
+     "name": "Classic Americana",
+     "colors": [
+      "#3D5A80",
+      "#98C1D9",
+      "#EE6C4D",
+      "#293241"
+     ]
+    },
+    {
+     "id": "dusty-attic",
+     "name": "Dusty Attic",
+     "colors": [
+      "#A68A64",
+      "#936639",
+      "#7F5539",
+      "#582F0E"
+     ]
+    },
+    {
+     "id": "retro-pop-kind",
+     "name": "Retro Pop Art",
+     "colors": [
+      "#FF6B6B",
+      "#4ECDC4",
+      "#FFE66D",
+      "#1A535C"
+     ]
+    },
+    {
+     "id": "antique-gold",
+     "name": "Antique Gold",
+     "colors": [
+      "#B08D57",
+      "#DBB68F",
+      "#F4EBD0",
+      "#4A4238"
+     ]
+    },
+    {
+     "id": "muted-vintage",
+     "name": "Muted Vintage",
+     "colors": [
+      "#8D6A5F",
+      "#C4A287",
+      "#DDCA9E",
+      "#6B5B45"
+     ]
+    },
+    {
+     "id": "bygone-blue",
+     "name": "Bygone Blue",
+     "colors": [
+      "#5C7A99",
+      "#9DB4C0",
+      "#C9D6DF",
+      "#3C4E5C"
+     ]
+    },
+    {
+     "id": "faded-poster",
+     "name": "Faded Poster",
+     "colors": [
+      "#D88C9A",
+      "#F2D0A9",
+      "#98D9C2",
+      "#4F6367"
+     ]
+    },
+    {
+     "id": "grandma-s-quilt",
+     "name": "Grandma's Quilt",
+     "colors": [
+      "#BC8A5F",
+      "#8C6A5D",
+      "#A98467",
+      "#DDB892"
+     ]
+    },
+    {
+     "id": "nostalgic-teal",
+     "name": "Nostalgic Teal",
+     "colors": [
+      "#2A9D8F",
+      "#E9C46A",
+      "#F4A261",
+      "#264653"
+     ]
+    },
+    {
+     "id": "rusted-red",
+     "name": "Rusted Red",
+     "colors": [
+      "#8B3A3A",
+      "#B5651D",
+      "#D2B48C",
+      "#4A3728"
+     ]
+    },
+    {
+     "id": "vinyl-record",
+     "name": "Vinyl Record",
+     "colors": [
+      "#1A1A1A",
+      "#3D2B1F",
+      "#8B7355",
+      "#D4AF37"
+     ]
+    },
+    {
+     "id": "sun-faded",
+     "name": "Sun-Faded",
+     "colors": [
+      "#E0C3A0",
+      "#C49A6C",
+      "#8C6D46",
+      "#5A4632"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "luxury",
+   "palettes": [
+    {
+     "id": "royal-gold",
+     "name": "Royal Gold",
+     "colors": [
+      "#14213D",
+      "#FCA311",
+      "#000000",
+      "#E5E5E5"
+     ]
+    },
+    {
+     "id": "emerald-luxe",
+     "name": "Emerald Luxe",
+     "colors": [
+      "#0B3D2E",
+      "#1A5D42",
+      "#D4AF37",
+      "#F5F5F5"
+     ]
+    },
+    {
+     "id": "velvet-noir",
+     "name": "Velvet Noir",
+     "colors": [
+      "#1C1C1C",
+      "#8B0000",
+      "#DAA520",
+      "#F8F8FF"
+     ]
+    },
+    {
+     "id": "champagne",
+     "name": "Champagne",
+     "colors": [
+      "#F7E7CE",
+      "#D4AF37",
+      "#8B7355",
+      "#2C2416"
+     ]
+    },
+    {
+     "id": "shelf-purple",
+     "name": "Regal Purple",
+     "colors": [
+      "#2E1A47",
+      "#6A0DAD",
+      "#D4AF37",
+      "#F5F5F5"
+     ]
+    },
+    {
+     "id": "marble-gold",
+     "name": "Marble & Gold",
+     "colors": [
+      "#F5F5F0",
+      "#E8E8E3",
+      "#B8860B",
+      "#2C2C2C"
+     ]
+    },
+    {
+     "id": "sapphire-elegance",
+     "name": "Sapphire Elegance",
+     "colors": [
+      "#0F1B4C",
+      "#1B2C6B",
+      "#C0C0C0",
+      "#F0F0F0"
+     ]
+    },
+    {
+     "id": "rose-gold-chic",
+     "name": "Rose Gold Chic",
+     "colors": [
+      "#B76E79",
+      "#E0BFB8",
+      "#F7E7CE",
+      "#3D2B2E"
+     ]
+    },
+    {
+     "id": "onyx-pearl",
+     "name": "Onyx & Pearl",
+     "colors": [
+      "#0A0A0A",
+      "#2C2C2C",
+      "#E8E4DC",
+      "#FFFFFF"
+     ]
+    },
+    {
+     "id": "ruby-prestige",
+     "name": "Ruby Prestige",
+     "colors": [
+      "#4A0E0E",
+      "#9B111E",
+      "#D4AF37",
+      "#F5F5F5"
+     ]
+    },
+    {
+     "id": "platinum-silver",
+     "name": "Platinum Silver",
+     "colors": [
+      "#E5E4E2",
+      "#C0C0C0",
+      "#8A8A8A",
+      "#2C2C2C"
+     ]
+    },
+    {
+     "id": "deep-bordeaux",
+     "name": "Deep Bordeaux",
+     "colors": [
+      "#3D0C11",
+      "#6E1423",
+      "#A31621",
+      "#F5DFBB"
+     ]
+    },
+    {
+     "id": "ivory-elegance",
+     "name": "Ivory Elegance",
+     "colors": [
+      "#FFFFF0",
+      "#F0EAD6",
+      "#C9B79C",
+      "#4A4238"
+     ]
+    },
+    {
+     "id": "black-tie",
+     "name": "Black Tie",
+     "colors": [
+      "#000000",
+      "#1A1A1A",
+      "#C9A227",
+      "#FAFAFA"
+     ]
+    },
+    {
+     "id": "jade-empire",
+     "name": "Jade Empire",
+     "colors": [
+      "#00A86B",
+      "#014421",
+      "#D4AF37",
+      "#F8F8F8"
+     ]
+    },
+    {
+     "id": "amethyst-royal",
+     "name": "Amethyst Royal",
+     "colors": [
+      "#4B0082",
+      "#663399",
+      "#C0C0C0",
+      "#F5F5F5"
+     ]
+    },
+    {
+     "id": "cognac-leather",
+     "name": "Cognac Leather",
+     "colors": [
+      "#5C3A21",
+      "#8B5A2B",
+      "#C89F7A",
+      "#2C1810"
+     ]
+    },
+    {
+     "id": "pearl-blush",
+     "name": "Pearl Blush",
+     "colors": [
+      "#FBEAEB",
+      "#E8D0D1",
+      "#B8998A",
+      "#2F3C7E"
+     ]
+    },
+    {
+     "id": "midnight-gold",
+     "name": "Midnight Gold",
+     "colors": [
+      "#0D1321",
+      "#1D2D44",
+      "#D4AF37",
+      "#F0EBD8"
+     ]
+    },
+    {
+     "id": "crimson-velvet",
+     "name": "Crimson Velvet",
+     "colors": [
+      "#2B0000",
+      "#5C0000",
+      "#990000",
+      "#E8C39E"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "nature",
+   "palettes": [
+    {
+     "id": "wildflower",
+     "name": "Wildflower",
+     "colors": [
+      "#E56399",
+      "#A6CFD5",
+      "#DE6E4B",
+      "#7EBC89"
+     ]
+    },
+    {
+     "id": "succulent",
+     "name": "Succulent",
+     "colors": [
+      "#5F8575",
+      "#A3B18A",
+      "#DAD7CD",
+      "#588157"
+     ]
+    },
+    {
+     "id": "cherry-blossom",
+     "name": "Cherry Blossom",
+     "colors": [
+      "#FFB7C5",
+      "#FF8FAB",
+      "#8B4513",
+      "#F0FFF0"
+     ]
+    },
+    {
+     "id": "autumn-leaves",
+     "name": "Autumn Leaves",
+     "colors": [
+      "#D62828",
+      "#F77F00",
+      "#FCBF49",
+      "#003049"
+     ]
+    },
+    {
+     "id": "tropical-palm",
+     "name": "Tropical Palm",
+     "colors": [
+      "#2D6A4F",
+      "#F4D35E",
+      "#EE964B",
+      "#F95738"
+     ]
+    },
+    {
+     "id": "lavender-field",
+     "name": "Lavender Field",
+     "colors": [
+      "#6A5ACD",
+      "#9370DB",
+      "#B39DDB",
+      "#4A3B76"
+     ]
+    },
+    {
+     "id": "coral-garden",
+     "name": "Coral Garden",
+     "colors": [
+      "#FF6F61",
+      "#88B04B",
+      "#F7CAC9",
+      "#92A8D1"
+     ]
+    },
+    {
+     "id": "meadow-bloom",
+     "name": "Meadow Bloom",
+     "colors": [
+      "#8FBC8F",
+      "#F0E68C",
+      "#DDA0DD",
+      "#4682B4"
+     ]
+    },
+    {
+     "id": "rainforest",
+     "name": "Rainforest",
+     "colors": [
+      "#004B23",
+      "#38B000",
+      "#9EF01A",
+      "#CCFF33"
+     ]
+    },
+    {
+     "id": "sunflower-field",
+     "name": "Sunflower Field",
+     "colors": [
+      "#FFC300",
+      "#FFD60A",
+      "#588157",
+      "#3A5A40"
+     ]
+    },
+    {
+     "id": "berry-bush",
+     "name": "Berry Bush",
+     "colors": [
+      "#6B0F1A",
+      "#B91372",
+      "#DB5461",
+      "#F2C1D1"
+     ]
+    },
+    {
+     "id": "fern-fungi",
+     "name": "Fern & Fungi",
+     "colors": [
+      "#40531B",
+      "#749C75",
+      "#C3B091",
+      "#EAD2AC"
+     ]
+    },
+    {
+     "id": "poppy-field",
+     "name": "Poppy Field",
+     "colors": [
+      "#E63946",
+      "#F1A208",
+      "#606C38",
+      "#283618"
+     ]
+    },
+    {
+     "id": "morning-dew",
+     "name": "Morning Dew",
+     "colors": [
+      "#B0D0D3",
+      "#C08497",
+      "#F7AF9D",
+      "#F7E3AF"
+     ]
+    },
+    {
+     "id": "orchard-fresh",
+     "name": "Orchard Fresh",
+     "colors": [
+      "#A3C9A8",
+      "#84B082",
+      "#F5B700",
+      "#D62246"
+     ]
+    },
+    {
+     "id": "lotus-pond",
+     "name": "Lotus Pond",
+     "colors": [
+      "#F49CBB",
+      "#CBEEF3",
+      "#7DCFB6",
+      "#00B2CA"
+     ]
+    },
+    {
+     "id": "thistle-heath",
+     "name": "Thistle Heath",
+     "colors": [
+      "#B2A3B5",
+      "#816E94",
+      "#4F517D",
+      "#372554"
+     ]
+    },
+    {
+     "id": "dandelion",
+     "name": "Dandelion",
+     "colors": [
+      "#FFE45E",
+      "#FFC94B",
+      "#88AB75",
+      "#4A5D3A"
+     ]
+    },
+    {
+     "id": "ivy-wall",
+     "name": "Ivy Wall",
+     "colors": [
+      "#335C3B",
+      "#6B9071",
+      "#AEC3B0",
+      "#E3EED4"
+     ]
+    },
+    {
+     "id": "botanical-green",
+     "name": "Botanical Green",
+     "colors": [
+      "#386641",
+      "#6A994E",
+      "#A7C957",
+      "#F2E8CF"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "business",
+   "palettes": [
+    {
+     "id": "business-blue",
+     "name": "Business Blue",
+     "colors": [
+      "#003566",
+      "#0077B6",
+      "#CAF0F8",
+      "#001D3D"
+     ]
+    },
+    {
+     "id": "modern-office",
+     "name": "Modern Office",
+     "colors": [
+      "#2B2D42",
+      "#8D99AE",
+      "#EDF2F4",
+      "#EF233C"
+     ]
+    },
+    {
+     "id": "slate-corporate",
+     "name": "Slate Corporate",
+     "colors": [
+      "#264653",
+      "#2A9D8F",
+      "#E9C46A",
+      "#F4F1DE"
+     ]
+    },
+    {
+     "id": "trust-navy",
+     "name": "Trust Navy",
+     "colors": [
+      "#0D1B2A",
+      "#1B263B",
+      "#415A77",
+      "#778DA9"
+     ]
+    },
+    {
+     "id": "clean-slate",
+     "name": "Clean Slate",
+     "colors": [
+      "#F8F9FA",
+      "#DEE2E6",
+      "#6C757D",
+      "#212529"
+     ]
+    },
+    {
+     "id": "executive-grey",
+     "name": "Executive Grey",
+     "colors": [
+      "#343A40",
+      "#6C757D",
+      "#ADB5BD",
+      "#F8F9FA"
+     ]
+    },
+    {
+     "id": "fintech-green",
+     "name": "Fintech Green",
+     "colors": [
+      "#004B23",
+      "#006400",
+      "#F0F0F0",
+      "#2B2D42"
+     ]
+    },
+    {
+     "id": "consultant-blue",
+     "name": "Consultant Blue",
+     "colors": [
+      "#1D3557",
+      "#457B9D",
+      "#A8DADC",
+      "#F1FAEE"
+     ]
+    },
+    {
+     "id": "startup-fresh",
+     "name": "Startup Fresh",
+     "colors": [
+      "#5E6AD2",
+      "#F5F5F7",
+      "#1A1A2E",
+      "#00B4D8"
+     ]
+    },
+    {
+     "id": "legal-navy",
+     "name": "Legal Navy",
+     "colors": [
+      "#14213D",
+      "#233A5E",
+      "#8A9BB5",
+      "#E5E5E5"
+     ]
+    },
+    {
+     "id": "healthcare-calm",
+     "name": "Healthcare Calm",
+     "colors": [
+      "#48A9A6",
+      "#D4E09B",
+      "#F6F4D2",
+      "#4A5859"
+     ]
+    },
+    {
+     "id": "saas-modern",
+     "name": "SaaS Modern",
+     "colors": [
+      "#6366F1",
+      "#818CF8",
+      "#E0E7FF",
+      "#1E1B4B"
+     ]
+    },
+    {
+     "id": "enterprise-steel",
+     "name": "Enterprise Steel",
+     "colors": [
+      "#2C3E50",
+      "#34495E",
+      "#95A5A6",
+      "#ECF0F1"
+     ]
+    },
+    {
+     "id": "data-blue",
+     "name": "Data Blue",
+     "colors": [
+      "#003049",
+      "#669BBC",
+      "#FDF0D5",
+      "#780000"
+     ]
+    },
+    {
+     "id": "fresh-corporate",
+     "name": "Fresh Corporate",
+     "colors": [
+      "#0A9396",
+      "#94D2BD",
+      "#E9D8A6",
+      "#005F73"
+     ]
+    },
+    {
+     "id": "neutral-per",
+     "name": "Neutral Pro",
+     "colors": [
+      "#22333B",
+      "#5E503F",
+      "#EAE0D5",
+      "#C6AC8F"
+     ]
+    },
+    {
+     "id": "investor-green",
+     "name": "Investor Green",
+     "colors": [
+      "#1B4332",
+      "#2D6A4F",
+      "#95D5B2",
+      "#D8F3DC"
+     ]
+    },
+    {
+     "id": "tech-slate",
+     "name": "Tech Slate",
+     "colors": [
+      "#0F172A",
+      "#334155",
+      "#94A3B8",
+      "#F1F5F9"
+     ]
+    },
+    {
+     "id": "corporate-teal",
+     "name": "Corporate Teal",
+     "colors": [
+      "#134E5E",
+      "#71B280",
+      "#F0F0F0",
+      "#2C3E50"
+     ]
+    },
+    {
+     "id": "analyst-grey",
+     "name": "Analyst Grey",
+     "colors": [
+      "#212121",
+      "#484848",
+      "#7B7B7B",
+      "#E0E0E0"
+     ]
+    }
+   ]
+  }
+ ]
+}

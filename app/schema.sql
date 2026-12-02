@@ -1,5 +1,5 @@
--- Schema mqtt-statistik. Anweisungen sind durch Zeilen "-- ---" getrennt (db.anwenden).
--- Idempotent: mehrfaches Ausführen ändert nichts.
+-- Schema mqtt-statistik. Statements are separated by lines "-- ---" (db.apply).
+-- Idempotent: running it several times changes nothing.
 CREATE EXTENSION IF NOT EXISTS timescaledb;
 -- ---
 CREATE TABLE IF NOT EXISTS broker (
@@ -7,115 +7,115 @@ CREATE TABLE IF NOT EXISTS broker (
   name          text NOT NULL,
   host          text NOT NULL,
   port          integer NOT NULL DEFAULT 1883,
-  benutzer      text NOT NULL DEFAULT '',
-  passwort_enc  bytea,
-  aktiv         boolean NOT NULL DEFAULT true,
-  erstellt      timestamptz NOT NULL DEFAULT now(),
-  geaendert     timestamptz NOT NULL DEFAULT now()
+  username      text NOT NULL DEFAULT '',
+  password_enc  bytea,
+  active         boolean NOT NULL DEFAULT true,
+  created      timestamptz NOT NULL DEFAULT now(),
+  updated     timestamptz NOT NULL DEFAULT now()
 );
 -- ---
-CREATE TABLE IF NOT EXISTS auswahl (
+CREATE TABLE IF NOT EXISTS selection (
   id        serial PRIMARY KEY,
   broker_id integer NOT NULL REFERENCES broker(id) ON DELETE CASCADE,
-  muster    text NOT NULL,
-  feld      text NOT NULL DEFAULT '',
-  typ       text NOT NULL DEFAULT 'auto' CHECK (typ IN ('auto','zahl','zustand')),
-  art       text NOT NULL DEFAULT 'momentwert' CHECK (art IN ('momentwert','zaehler')),
-  aktiv     boolean NOT NULL DEFAULT true,
-  erstellt  timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (broker_id, muster, feld)
+  pattern    text NOT NULL,
+  field      text NOT NULL DEFAULT '',
+  type       text NOT NULL DEFAULT 'auto' CHECK (type IN ('auto','number','state')),
+  kind       text NOT NULL DEFAULT 'gauge' CHECK (kind IN ('gauge','counter')),
+  active     boolean NOT NULL DEFAULT true,
+  created  timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (broker_id, pattern, field)
 );
 -- ---
-CREATE TABLE IF NOT EXISTS reihe (
+CREATE TABLE IF NOT EXISTS series (
   id           serial PRIMARY KEY,
   broker_id    integer NOT NULL REFERENCES broker(id) ON DELETE CASCADE,
-  auswahl_id   integer REFERENCES auswahl(id) ON DELETE SET NULL,
+  selection_id   integer REFERENCES selection(id) ON DELETE SET NULL,
   topic        text NOT NULL,
-  feld         text NOT NULL DEFAULT '',
-  typ          text NOT NULL DEFAULT 'auto' CHECK (typ IN ('auto','zahl','zustand')),
-  art          text NOT NULL DEFAULT 'momentwert' CHECK (art IN ('momentwert','zaehler')),
+  field         text NOT NULL DEFAULT '',
+  type          text NOT NULL DEFAULT 'auto' CHECK (type IN ('auto','number','state')),
+  kind          text NOT NULL DEFAULT 'gauge' CHECK (kind IN ('gauge','counter')),
   name         text NOT NULL,
-  einheit      text NOT NULL DEFAULT '',
-  beschreibung text NOT NULL DEFAULT '',
-  raum         text NOT NULL DEFAULT '',
+  unit      text NOT NULL DEFAULT '',
+  description text NOT NULL DEFAULT '',
+  room         text NOT NULL DEFAULT '',
   tags         text[] NOT NULL DEFAULT '{}',
-  erstellt     timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (broker_id, topic, feld)
+  created     timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (broker_id, topic, field)
 );
 -- ---
-CREATE TABLE IF NOT EXISTS messwert (
-  reihe_id integer NOT NULL,
-  zeit     timestamptz NOT NULL,
-  wert     double precision NOT NULL,
+CREATE TABLE IF NOT EXISTS reading (
+  series_id integer NOT NULL,
+  time     timestamptz NOT NULL,
+  value     double precision NOT NULL,
   delta    double precision
 );
 -- ---
-SELECT create_hypertable('messwert', 'zeit', chunk_time_interval => INTERVAL '7 days', if_not_exists => true);
+SELECT create_hypertable('reading', 'time', chunk_time_interval => INTERVAL '7 days', if_not_exists => true);
 -- ---
-CREATE UNIQUE INDEX IF NOT EXISTS messwert_reihe_zeit ON messwert (reihe_id, zeit DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS reading_series_time ON reading (series_id, time DESC);
 -- ---
--- Vorgänger je Messwert (Wert und Zeit des vorigen Werts derselben Reihe) für das zeitgewichtete Mittel der Kennzahlen.
--- Ein Trigger setzt sie bei jedem INSERT (Collector, HTTP-Eingang, Import) und berichtigt den Nachfolger, wenn ein
--- älterer Wert später eintrifft.
-ALTER TABLE messwert ADD COLUMN IF NOT EXISTS vorher_wert double precision
+-- Predecessor of each reading (value and time of the previous reading of the same series) for the time-weighted mean of the metrics.
+-- A trigger sets them on every INSERT (collector, HTTP ingest, import) and corrects the successor when an
+-- older reading arrives later.
+ALTER TABLE reading ADD COLUMN IF NOT EXISTS prev_value double precision
 -- ---
-ALTER TABLE messwert ADD COLUMN IF NOT EXISTS vorher_zeit timestamptz
+ALTER TABLE reading ADD COLUMN IF NOT EXISTS prev_time timestamptz
 -- ---
-CREATE OR REPLACE FUNCTION messwert_vorher() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION reading_previous() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF NEW.vorher_zeit IS NULL THEN
-    SELECT m.wert, m.zeit INTO NEW.vorher_wert, NEW.vorher_zeit FROM messwert m
-     WHERE m.reihe_id = NEW.reihe_id AND m.zeit < NEW.zeit ORDER BY m.zeit DESC LIMIT 1;
+  IF NEW.prev_time IS NULL THEN
+    SELECT m.value, m.time INTO NEW.prev_value, NEW.prev_time FROM reading m
+     WHERE m.series_id = NEW.series_id AND m.time < NEW.time ORDER BY m.time DESC LIMIT 1;
   END IF;
   RETURN NEW;
 END $$
 -- ---
-CREATE OR REPLACE FUNCTION messwert_nachfolger() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION reading_successor() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  UPDATE messwert m SET vorher_wert = NEW.wert, vorher_zeit = NEW.zeit
-   WHERE m.reihe_id = NEW.reihe_id
-     AND m.zeit = (SELECT min(n.zeit) FROM messwert n WHERE n.reihe_id = NEW.reihe_id AND n.zeit > NEW.zeit)
-     AND (m.vorher_zeit IS NULL OR m.vorher_zeit < NEW.zeit);
+  UPDATE reading m SET prev_value = NEW.value, prev_time = NEW.time
+   WHERE m.series_id = NEW.series_id
+     AND m.time = (SELECT min(n.time) FROM reading n WHERE n.series_id = NEW.series_id AND n.time > NEW.time)
+     AND (m.prev_time IS NULL OR m.prev_time < NEW.time);
   RETURN NULL;
 END $$
 -- ---
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'messwert_vorher' AND tgrelid = 'messwert'::regclass) THEN
-    CREATE TRIGGER messwert_vorher BEFORE INSERT ON messwert FOR EACH ROW EXECUTE FUNCTION messwert_vorher();
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'reading_previous' AND tgrelid = 'reading'::regclass) THEN
+    CREATE TRIGGER reading_previous BEFORE INSERT ON reading FOR EACH ROW EXECUTE FUNCTION reading_previous();
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'messwert_nachfolger' AND tgrelid = 'messwert'::regclass) THEN
-    CREATE TRIGGER messwert_nachfolger AFTER INSERT ON messwert FOR EACH ROW EXECUTE FUNCTION messwert_nachfolger();
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'reading_successor' AND tgrelid = 'reading'::regclass) THEN
+    CREATE TRIGGER reading_successor AFTER INSERT ON reading FOR EACH ROW EXECUTE FUNCTION reading_successor();
   END IF;
 END $$
 -- ---
--- Einmalige Schritte nach einer Migration, die nicht in einer Transaktion laufen können (db.anwenden führt sie aus).
+-- One-time steps after a migration that cannot run inside a transaction (db.apply runs them).
 CREATE TABLE IF NOT EXISTS migration (
   name     text PRIMARY KEY,
-  angelegt timestamptz NOT NULL DEFAULT now(),
-  erledigt timestamptz
+  created timestamptz NOT NULL DEFAULT now(),
+  done timestamptz
 )
 -- ---
--- Migration auf zeitgewichtete Kennzahlen: Kennzahl-Sichten mit dem alten Mittel (ohne Spalte abdeckung)
--- werden ersetzt. Vorher bekommen alle vorhandenen Messwerte ihren Vorgänger. Kennzahl-Zeilen, deren Rohwerte die
--- Aufbewahrung schon gelöscht hat, könnten nicht neu berechnet werden: sie kommen unverändert in kennzahl_*_archiv
--- (nichts geht verloren). Die Neuberechnung (Auffrischen über den ganzen Rohwert-Zeitraum) macht db.anwenden einmalig.
+-- Migration to time-weighted metrics: metric views with the old mean (without the column coverage)
+-- are replaced. Before that, all existing readings get their predecessor. Metric rows whose raw readings the
+-- retention has already deleted could not be recomputed: they move unchanged into metrics_*_archive
+-- (nothing is lost). db.apply does the recomputation (refresh over the whole raw-data range) once.
 DO $$
-DECLARE erster timestamptz;
+DECLARE first timestamptz;
 BEGIN
   IF EXISTS (SELECT 1 FROM timescaledb_information.continuous_aggregates
-              WHERE view_name = 'kennzahl_stunde' AND view_definition NOT LIKE '%abdeckung%') THEN
-    UPDATE messwert m SET vorher_wert = x.pw, vorher_zeit = x.pz
-      FROM (SELECT reihe_id, zeit, lag(wert) OVER w AS pw, lag(zeit) OVER w AS pz FROM messwert
-             WINDOW w AS (PARTITION BY reihe_id ORDER BY zeit)) x
-     WHERE m.reihe_id = x.reihe_id AND m.zeit = x.zeit AND x.pz IS NOT NULL AND m.vorher_zeit IS DISTINCT FROM x.pz;
-    SELECT min(zeit) INTO erster FROM messwert;
-    CREATE TABLE IF NOT EXISTS kennzahl_stunde_archiv AS SELECT * FROM kennzahl_stunde WITH NO DATA;
-    CREATE TABLE IF NOT EXISTS kennzahl_tag_archiv AS SELECT * FROM kennzahl_tag WITH NO DATA;
-    INSERT INTO kennzahl_stunde_archiv SELECT * FROM kennzahl_stunde WHERE erster IS NULL OR bucket + INTERVAL '1 hour' <= erster;
-    INSERT INTO kennzahl_tag_archiv SELECT * FROM kennzahl_tag WHERE erster IS NULL OR bucket + INTERVAL '1 day' <= erster;
-    DROP MATERIALIZED VIEW kennzahl_tag CASCADE;
-    DROP MATERIALIZED VIEW kennzahl_stunde CASCADE;
-    INSERT INTO migration (name) VALUES ('kennzahl_zeitmittel_auffrischen') ON CONFLICT (name) DO UPDATE SET erledigt = NULL;
+              WHERE view_name = 'metrics_hourly' AND view_definition NOT LIKE '%coverage%') THEN
+    UPDATE reading m SET prev_value = x.pw, prev_time = x.pz
+      FROM (SELECT series_id, time, lag(value) OVER w AS pw, lag(time) OVER w AS pz FROM reading
+             WINDOW w AS (PARTITION BY series_id ORDER BY time)) x
+     WHERE m.series_id = x.series_id AND m.time = x.time AND x.pz IS NOT NULL AND m.prev_time IS DISTINCT FROM x.pz;
+    SELECT min(time) INTO first FROM reading;
+    CREATE TABLE IF NOT EXISTS metrics_hourly_archive AS SELECT * FROM metrics_hourly WITH NO DATA;
+    CREATE TABLE IF NOT EXISTS metrics_daily_archive AS SELECT * FROM metrics_daily WITH NO DATA;
+    INSERT INTO metrics_hourly_archive SELECT * FROM metrics_hourly WHERE first IS NULL OR bucket + INTERVAL '1 hour' <= first;
+    INSERT INTO metrics_daily_archive SELECT * FROM metrics_daily WHERE first IS NULL OR bucket + INTERVAL '1 day' <= first;
+    DROP MATERIALIZED VIEW metrics_daily CASCADE;
+    DROP MATERIALIZED VIEW metrics_hourly CASCADE;
+    INSERT INTO migration (name) VALUES ('metrics_time_weighted_refresh') ON CONFLICT (name) DO UPDATE SET done = NULL;
   END IF;
 END $$
 -- ---
@@ -123,193 +123,193 @@ CREATE TABLE IF NOT EXISTS dashboard (
   id        serial PRIMARY KEY,
   name      text NOT NULL,
   layout    jsonb NOT NULL DEFAULT '{}',
-  geaendert timestamptz NOT NULL DEFAULT now()
+  updated timestamptz NOT NULL DEFAULT now()
 );
 -- ---
-CREATE TABLE IF NOT EXISTS ereignis (
+CREATE TABLE IF NOT EXISTS event (
   id        bigserial PRIMARY KEY,
-  zeit      timestamptz NOT NULL DEFAULT now(),
+  time      timestamptz NOT NULL DEFAULT now(),
   broker_id integer,
-  art       text NOT NULL,
+  kind       text NOT NULL,
   text      text NOT NULL DEFAULT ''
 );
 -- ---
-CREATE INDEX IF NOT EXISTS ereignis_zeit ON ereignis (zeit DESC);
+CREATE INDEX IF NOT EXISTS event_time ON event (time DESC);
 -- ---
--- Kennzahlen je Stunde und Tag. mittel ist zeitgewichtet: der letzte Wert gilt bis zum nächsten,
--- auch über die Stundengrenze (Anteil ab Beginn der Stunde aus vorher_wert/vorher_zeit). Bei Zuständen 0/1 ist das der
--- Zeitanteil "ein". Der letzte Wert einer Stunde gilt bis zu ihrem Ende. integral (Wert mal Sekunden) und abdeckung
--- (Sekunden) erlauben zeitgewichtete Mittel über mehrere Stunden: sum(integral)/sum(abdeckung).
--- mittel_werte ist das bisherige arithmetische Mittel der Rohwerte (jeder Wert zählt gleich).
-CREATE MATERIALIZED VIEW IF NOT EXISTS kennzahl_stunde
+-- Metrics per hour and day. mean is time-weighted: the last value holds until the next one,
+-- also across the hour boundary (share from the start of the hour from prev_value/prev_time). For states 0/1 this is the
+-- share of time "on". The last value of an hour holds until its end. integral (value times seconds) and coverage
+-- (seconds) allow time-weighted means over several hours: sum(integral)/sum(coverage).
+-- mean_raw is the former arithmetic mean of the raw values (every value counts the same).
+CREATE MATERIALIZED VIEW IF NOT EXISTS metrics_hourly
 WITH (timescaledb.continuous) AS
-SELECT reihe_id,
-       time_bucket(INTERVAL '1 hour', zeit) AS bucket,
-       min(wert) AS minimum, max(wert) AS maximum,
-       COALESCE((sum(COALESCE(vorher_wert, 0) * date_part('epoch', zeit - greatest(COALESCE(vorher_zeit, zeit), time_bucket(INTERVAL '1 hour', zeit)))) + last(wert, zeit) * date_part('epoch', (time_bucket(INTERVAL '1 hour', zeit) + INTERVAL '1 hour') - max(zeit))) / NULLIF(sum(date_part('epoch', zeit - greatest(COALESCE(vorher_zeit, zeit), time_bucket(INTERVAL '1 hour', zeit)))) + date_part('epoch', (time_bucket(INTERVAL '1 hour', zeit) + INTERVAL '1 hour') - max(zeit)), 0), last(wert, zeit)) AS mittel,
-       count(*) AS anzahl, sum(delta) AS verbrauch,
-       avg(wert) AS mittel_werte,
-       sum(COALESCE(vorher_wert, 0) * date_part('epoch', zeit - greatest(COALESCE(vorher_zeit, zeit), time_bucket(INTERVAL '1 hour', zeit)))) + last(wert, zeit) * date_part('epoch', (time_bucket(INTERVAL '1 hour', zeit) + INTERVAL '1 hour') - max(zeit)) AS integral,
-       sum(date_part('epoch', zeit - greatest(COALESCE(vorher_zeit, zeit), time_bucket(INTERVAL '1 hour', zeit)))) + date_part('epoch', (time_bucket(INTERVAL '1 hour', zeit) + INTERVAL '1 hour') - max(zeit)) AS abdeckung
-FROM messwert
-GROUP BY reihe_id, time_bucket(INTERVAL '1 hour', zeit)
+SELECT series_id,
+       time_bucket(INTERVAL '1 hour', time) AS bucket,
+       min(value) AS minimum, max(value) AS maximum,
+       COALESCE((sum(COALESCE(prev_value, 0) * date_part('epoch', time - greatest(COALESCE(prev_time, time), time_bucket(INTERVAL '1 hour', time)))) + last(value, time) * date_part('epoch', (time_bucket(INTERVAL '1 hour', time) + INTERVAL '1 hour') - max(time))) / NULLIF(sum(date_part('epoch', time - greatest(COALESCE(prev_time, time), time_bucket(INTERVAL '1 hour', time)))) + date_part('epoch', (time_bucket(INTERVAL '1 hour', time) + INTERVAL '1 hour') - max(time)), 0), last(value, time)) AS mean,
+       count(*) AS count, sum(delta) AS consumption,
+       avg(value) AS mean_raw,
+       sum(COALESCE(prev_value, 0) * date_part('epoch', time - greatest(COALESCE(prev_time, time), time_bucket(INTERVAL '1 hour', time)))) + last(value, time) * date_part('epoch', (time_bucket(INTERVAL '1 hour', time) + INTERVAL '1 hour') - max(time)) AS integral,
+       sum(date_part('epoch', time - greatest(COALESCE(prev_time, time), time_bucket(INTERVAL '1 hour', time)))) + date_part('epoch', (time_bucket(INTERVAL '1 hour', time) + INTERVAL '1 hour') - max(time)) AS coverage
+FROM reading
+GROUP BY series_id, time_bucket(INTERVAL '1 hour', time)
 WITH NO DATA;
 -- ---
-CREATE MATERIALIZED VIEW IF NOT EXISTS kennzahl_tag
+CREATE MATERIALIZED VIEW IF NOT EXISTS metrics_daily
 WITH (timescaledb.continuous) AS
-SELECT reihe_id,
-       time_bucket(INTERVAL '1 day', zeit, '{ZEITZONE}') AS bucket,
-       min(wert) AS minimum, max(wert) AS maximum,
-       COALESCE((sum(COALESCE(vorher_wert, 0) * date_part('epoch', zeit - greatest(COALESCE(vorher_zeit, zeit), time_bucket(INTERVAL '1 day', zeit, '{ZEITZONE}')))) + last(wert, zeit) * date_part('epoch', ((time_bucket(INTERVAL '1 day', zeit, '{ZEITZONE}') AT TIME ZONE '{ZEITZONE}') + INTERVAL '1 day') AT TIME ZONE '{ZEITZONE}' - max(zeit))) / NULLIF(sum(date_part('epoch', zeit - greatest(COALESCE(vorher_zeit, zeit), time_bucket(INTERVAL '1 day', zeit, '{ZEITZONE}')))) + date_part('epoch', ((time_bucket(INTERVAL '1 day', zeit, '{ZEITZONE}') AT TIME ZONE '{ZEITZONE}') + INTERVAL '1 day') AT TIME ZONE '{ZEITZONE}' - max(zeit)), 0), last(wert, zeit)) AS mittel,
-       count(*) AS anzahl, sum(delta) AS verbrauch,
-       avg(wert) AS mittel_werte,
-       sum(COALESCE(vorher_wert, 0) * date_part('epoch', zeit - greatest(COALESCE(vorher_zeit, zeit), time_bucket(INTERVAL '1 day', zeit, '{ZEITZONE}')))) + last(wert, zeit) * date_part('epoch', ((time_bucket(INTERVAL '1 day', zeit, '{ZEITZONE}') AT TIME ZONE '{ZEITZONE}') + INTERVAL '1 day') AT TIME ZONE '{ZEITZONE}' - max(zeit)) AS integral,
-       sum(date_part('epoch', zeit - greatest(COALESCE(vorher_zeit, zeit), time_bucket(INTERVAL '1 day', zeit, '{ZEITZONE}')))) + date_part('epoch', ((time_bucket(INTERVAL '1 day', zeit, '{ZEITZONE}') AT TIME ZONE '{ZEITZONE}') + INTERVAL '1 day') AT TIME ZONE '{ZEITZONE}' - max(zeit)) AS abdeckung
-FROM messwert
-GROUP BY reihe_id, time_bucket(INTERVAL '1 day', zeit, '{ZEITZONE}')
+SELECT series_id,
+       time_bucket(INTERVAL '1 day', time, '{TIMEZONE}') AS bucket,
+       min(value) AS minimum, max(value) AS maximum,
+       COALESCE((sum(COALESCE(prev_value, 0) * date_part('epoch', time - greatest(COALESCE(prev_time, time), time_bucket(INTERVAL '1 day', time, '{TIMEZONE}')))) + last(value, time) * date_part('epoch', ((time_bucket(INTERVAL '1 day', time, '{TIMEZONE}') AT TIME ZONE '{TIMEZONE}') + INTERVAL '1 day') AT TIME ZONE '{TIMEZONE}' - max(time))) / NULLIF(sum(date_part('epoch', time - greatest(COALESCE(prev_time, time), time_bucket(INTERVAL '1 day', time, '{TIMEZONE}')))) + date_part('epoch', ((time_bucket(INTERVAL '1 day', time, '{TIMEZONE}') AT TIME ZONE '{TIMEZONE}') + INTERVAL '1 day') AT TIME ZONE '{TIMEZONE}' - max(time)), 0), last(value, time)) AS mean,
+       count(*) AS count, sum(delta) AS consumption,
+       avg(value) AS mean_raw,
+       sum(COALESCE(prev_value, 0) * date_part('epoch', time - greatest(COALESCE(prev_time, time), time_bucket(INTERVAL '1 day', time, '{TIMEZONE}')))) + last(value, time) * date_part('epoch', ((time_bucket(INTERVAL '1 day', time, '{TIMEZONE}') AT TIME ZONE '{TIMEZONE}') + INTERVAL '1 day') AT TIME ZONE '{TIMEZONE}' - max(time)) AS integral,
+       sum(date_part('epoch', time - greatest(COALESCE(prev_time, time), time_bucket(INTERVAL '1 day', time, '{TIMEZONE}')))) + date_part('epoch', ((time_bucket(INTERVAL '1 day', time, '{TIMEZONE}') AT TIME ZONE '{TIMEZONE}') + INTERVAL '1 day') AT TIME ZONE '{TIMEZONE}' - max(time)) AS coverage
+FROM reading
+GROUP BY series_id, time_bucket(INTERVAL '1 day', time, '{TIMEZONE}')
 WITH NO DATA;
 -- ---
--- Auffrischung reicht nie über 80 Tage zurück (Aufbewahrung Rohwerte 90 Tage):
--- gelöschte Rohwerte lassen die Kennzahlen unberührt.
-SELECT add_continuous_aggregate_policy('kennzahl_stunde',
+-- The refresh never reaches back more than 80 days (raw-data retention is 90 days):
+-- deleted raw values leave the metrics untouched.
+SELECT add_continuous_aggregate_policy('metrics_hourly',
   start_offset => INTERVAL '80 days', end_offset => INTERVAL '1 hour',
   schedule_interval => INTERVAL '5 minutes', if_not_exists => true);
 -- ---
-SELECT add_continuous_aggregate_policy('kennzahl_tag',
+SELECT add_continuous_aggregate_policy('metrics_daily',
   start_offset => INTERVAL '80 days', end_offset => INTERVAL '1 hour',
   schedule_interval => INTERVAL '15 minutes', if_not_exists => true);
 -- ---
-SELECT add_retention_policy('messwert', INTERVAL '90 days', if_not_exists => true);
+SELECT add_retention_policy('reading', INTERVAL '90 days', if_not_exists => true);
 -- ---
-ALTER MATERIALIZED VIEW kennzahl_stunde SET (timescaledb.materialized_only = false);
+ALTER MATERIALIZED VIEW metrics_hourly SET (timescaledb.materialized_only = false);
 -- ---
-ALTER MATERIALIZED VIEW kennzahl_tag SET (timescaledb.materialized_only = false);
+ALTER MATERIALIZED VIEW metrics_daily SET (timescaledb.materialized_only = false);
 -- ---
--- Automatisch vorbelegte Metadaten: welche Felder automatisch gefüllt wurden (meta_auto), woher (meta_quelle)
--- und welche der Nutzer je selbst gesetzt hat (meta_manuell, wird nie überschrieben).
-ALTER TABLE reihe ADD COLUMN IF NOT EXISTS meta_quelle text NOT NULL DEFAULT ''
+-- Automatically prefilled metadata: which fields were filled automatically (meta_auto), from where (meta_source)
+-- and which ones the user has ever set (meta_manual, never overwritten).
+ALTER TABLE series ADD COLUMN IF NOT EXISTS meta_source text NOT NULL DEFAULT ''
 -- ---
-ALTER TABLE reihe ADD COLUMN IF NOT EXISTS meta_auto text[] NOT NULL DEFAULT '{}'
+ALTER TABLE series ADD COLUMN IF NOT EXISTS meta_auto text[] NOT NULL DEFAULT '{}'
 -- ---
-ALTER TABLE reihe ADD COLUMN IF NOT EXISTS meta_manuell text[] NOT NULL DEFAULT '{}'
+ALTER TABLE series ADD COLUMN IF NOT EXISTS meta_manual text[] NOT NULL DEFAULT '{}'
 -- ---
--- Linienfarbe je Reihe aus der festen Palette (app/farben.py); NULL = automatisch nach der Reihenfolge im Diagramm.
-ALTER TABLE reihe ADD COLUMN IF NOT EXISTS farbe text
+-- Line colour per series from the fixed palette (app/colors.py); NULL = automatic by the order in the chart.
+ALTER TABLE series ADD COLUMN IF NOT EXISTS color text
 -- ---
--- Zähler: größter erlaubter Sprung je Wert (NULL = keine Grenze); größere Sprünge hält der Collector bis zum nächsten
--- Wert zurück (Ausreißer oder echter Sprung, wert.zaehler_schritt).
-ALTER TABLE reihe ADD COLUMN IF NOT EXISTS max_sprung double precision
+-- Counter: largest allowed jump per value (NULL = no limit); the collector holds back larger jumps until the next
+-- value (outlier or real jump, value.counter_step).
+ALTER TABLE series ADD COLUMN IF NOT EXISTS max_jump double precision
 -- ---
--- Agenten: Wer hat angelegt (nutzer oder agent/<name>) und wozu.
--- Bestehende Einträge stammen vom Menschen (nutzer; ältere Installationen: ein Name). Agenten-Felder in meta_agent (nie in meta_manuell).
-ALTER TABLE auswahl ADD COLUMN IF NOT EXISTS angelegt_von text NOT NULL DEFAULT 'nutzer'
+-- Agents: who created it (user or agent/<name>) and for what purpose.
+-- Existing entries come from the human (user; older installations: a name). Agent fields go in meta_agent (never in meta_manual).
+ALTER TABLE selection ADD COLUMN IF NOT EXISTS created_by text NOT NULL DEFAULT 'user'
 -- ---
-ALTER TABLE auswahl ADD COLUMN IF NOT EXISTS zweck text NOT NULL DEFAULT ''
+ALTER TABLE selection ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT ''
 -- ---
-ALTER TABLE reihe ADD COLUMN IF NOT EXISTS angelegt_von text NOT NULL DEFAULT 'nutzer'
+ALTER TABLE series ADD COLUMN IF NOT EXISTS created_by text NOT NULL DEFAULT 'user'
 -- ---
-ALTER TABLE reihe ADD COLUMN IF NOT EXISTS zweck text NOT NULL DEFAULT ''
+ALTER TABLE series ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT ''
 -- ---
-ALTER TABLE reihe ADD COLUMN IF NOT EXISTS meta_agent text[] NOT NULL DEFAULT '{}'
+ALTER TABLE series ADD COLUMN IF NOT EXISTS meta_agent text[] NOT NULL DEFAULT '{}'
 -- ---
-ALTER TABLE dashboard ADD COLUMN IF NOT EXISTS angelegt_von text NOT NULL DEFAULT 'nutzer'
+ALTER TABLE dashboard ADD COLUMN IF NOT EXISTS created_by text NOT NULL DEFAULT 'user'
 -- ---
-ALTER TABLE dashboard ADD COLUMN IF NOT EXISTS zweck text NOT NULL DEFAULT ''
+ALTER TABLE dashboard ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT ''
 -- ---
--- Topic-Baum übersteht Neustarts: je Topic nur der letzte Wert, kein Verlauf.
--- quelle = host:port des Brokers beim Sehen; nach einem Wechsel des Ziels lädt der Collector nur passende Zeilen.
-CREATE TABLE IF NOT EXISTS topic_baum (
+-- The topic tree survives restarts: per topic only the last value, no history.
+-- source = host:port of the broker when seen; after the target changes, the collector loads only matching rows.
+CREATE TABLE IF NOT EXISTS topic_tree (
   broker_id integer NOT NULL REFERENCES broker(id) ON DELETE CASCADE,
   topic     text NOT NULL,
-  quelle    text NOT NULL DEFAULT '',
-  erstmals  timestamptz NOT NULL,
-  zeit      timestamptz NOT NULL,
-  wert      text NOT NULL DEFAULT '',
-  typ       text NOT NULL DEFAULT 'text',
-  felder    jsonb,
-  anzahl    bigint NOT NULL DEFAULT 0,
+  source    text NOT NULL DEFAULT '',
+  first_seen  timestamptz NOT NULL,
+  time      timestamptz NOT NULL,
+  value      text NOT NULL DEFAULT '',
+  type       text NOT NULL DEFAULT 'text',
+  fields    jsonb,
+  count    bigint NOT NULL DEFAULT 0,
   PRIMARY KEY (broker_id, topic)
 )
 -- ---
--- HTTP-Eingang: eine Quelle ist ein Eintrag in broker mit typ='http' (gleiche Reihen, Kennzahlen, Diagramme, MCP).
--- Schlüssel nur als SHA-256 (Klartext wird einmal angezeigt), erlaubte Absender-Adressen, direkte Aufzeichnung, Rate-Limit.
-ALTER TABLE broker ADD COLUMN IF NOT EXISTS typ text NOT NULL DEFAULT 'mqtt'
+-- HTTP ingest: a source is an entry in broker with type='http' (same series, metrics, charts, MCP).
+-- Key only as SHA-256 (the plain text is shown once), allowed sender addresses, direct recording, rate limit.
+ALTER TABLE broker ADD COLUMN IF NOT EXISTS type text NOT NULL DEFAULT 'mqtt'
 -- ---
-ALTER TABLE broker ADD COLUMN IF NOT EXISTS schluessel_hash text
+ALTER TABLE broker ADD COLUMN IF NOT EXISTS key_hash text
 -- ---
-ALTER TABLE broker ADD COLUMN IF NOT EXISTS schluessel_erneuert timestamptz
+ALTER TABLE broker ADD COLUMN IF NOT EXISTS key_renewed timestamptz
 -- ---
-ALTER TABLE broker ADD COLUMN IF NOT EXISTS erlaubte_ips text[] NOT NULL DEFAULT '{}'
+ALTER TABLE broker ADD COLUMN IF NOT EXISTS allowed_ips text[] NOT NULL DEFAULT '{}'
 -- ---
-ALTER TABLE broker ADD COLUMN IF NOT EXISTS direkt boolean NOT NULL DEFAULT false
+ALTER TABLE broker ADD COLUMN IF NOT EXISTS direct boolean NOT NULL DEFAULT false
 -- ---
-ALTER TABLE broker ADD COLUMN IF NOT EXISTS rate_pro_minute integer NOT NULL DEFAULT 600
+ALTER TABLE broker ADD COLUMN IF NOT EXISTS rate_per_minute integer NOT NULL DEFAULT 600
 -- ---
-CREATE UNIQUE INDEX IF NOT EXISTS broker_schluessel_hash ON broker (schluessel_hash) WHERE schluessel_hash IS NOT NULL
+CREATE UNIQUE INDEX IF NOT EXISTS broker_key_hash ON broker (key_hash) WHERE key_hash IS NOT NULL
 -- ---
--- Namen, die eine HTTP-Quelle je gesendet hat (Gegenstück zum Topic-Baum im RAM des Collectors, hier dauerhaft).
-CREATE TABLE IF NOT EXISTS eingang_name (
+-- Names an HTTP source has ever sent (counterpart of the topic tree in the collector's RAM, persistent here).
+CREATE TABLE IF NOT EXISTS ingest_name (
   broker_id   integer NOT NULL REFERENCES broker(id) ON DELETE CASCADE,
   name        text NOT NULL,
-  letzter     text NOT NULL DEFAULT '',
-  typ         text NOT NULL DEFAULT 'zahl',
-  zeit        timestamptz NOT NULL DEFAULT now(),
-  anzahl      bigint NOT NULL DEFAULT 0,
+  last_value     text NOT NULL DEFAULT '',
+  type         text NOT NULL DEFAULT 'number',
+  time        timestamptz NOT NULL DEFAULT now(),
+  count      bigint NOT NULL DEFAULT 0,
   PRIMARY KEY (broker_id, name)
 )
 -- ---
--- Erstmals gesehen (wie topic_baum.erstmals): Agenten finden neue Namen (auf_topic_warten mit praefix).
-ALTER TABLE eingang_name ADD COLUMN IF NOT EXISTS erstmals timestamptz NOT NULL DEFAULT now()
+-- First seen (like topic_tree.first_seen): agents find new names (wait_for_topic with prefix).
+ALTER TABLE ingest_name ADD COLUMN IF NOT EXISTS first_seen timestamptz NOT NULL DEFAULT now()
 -- ---
--- Neue Einträge ohne Agent gehören dem Menschen: 'nutzer' (ältere Zeilen behalten ihren Wert).
-ALTER TABLE auswahl ALTER COLUMN angelegt_von SET DEFAULT 'nutzer'
+-- New entries without an agent belong to the human: 'user' (older rows keep their value).
+ALTER TABLE selection ALTER COLUMN created_by SET DEFAULT 'user'
 -- ---
-ALTER TABLE reihe ALTER COLUMN angelegt_von SET DEFAULT 'nutzer'
+ALTER TABLE series ALTER COLUMN created_by SET DEFAULT 'user'
 -- ---
-ALTER TABLE dashboard ALTER COLUMN angelegt_von SET DEFAULT 'nutzer'
+ALTER TABLE dashboard ALTER COLUMN created_by SET DEFAULT 'user'
 -- ---
--- Einstellungen, die die Oberfläche ändert (z. B. MCP an/aus, Hash des MCP-Schlüssels).
-CREATE TABLE IF NOT EXISTS einstellung (
-  schluessel text PRIMARY KEY,
-  wert       jsonb NOT NULL,
-  geaendert  timestamptz NOT NULL DEFAULT now()
+-- Settings the UI changes (e.g. MCP on/off, hash of the MCP key).
+CREATE TABLE IF NOT EXISTS setting (
+  key text PRIMARY KEY,
+  value       jsonb NOT NULL,
+  updated  timestamptz NOT NULL DEFAULT now()
 )
 -- ---
--- Anmeldung (LOGIN=an): Benutzer mit Passwort-Hash (argon2id), Sitzungen nur als SHA-256 des Cookies.
-CREATE TABLE IF NOT EXISTS benutzer (
+-- Login (LOGIN=on): users with password hash (argon2id), sessions only as SHA-256 of the cookie.
+CREATE TABLE IF NOT EXISTS app_user (
   id            serial PRIMARY KEY,
   name          text NOT NULL UNIQUE,
   hash          text NOT NULL,
-  muss_wechseln boolean NOT NULL DEFAULT true,
-  erstellt      timestamptz NOT NULL DEFAULT now(),
-  geaendert     timestamptz NOT NULL DEFAULT now()
+  must_change boolean NOT NULL DEFAULT true,
+  created      timestamptz NOT NULL DEFAULT now(),
+  updated     timestamptz NOT NULL DEFAULT now()
 )
 -- ---
-CREATE TABLE IF NOT EXISTS sitzung (
+CREATE TABLE IF NOT EXISTS session (
   token_hash  text PRIMARY KEY,
-  benutzer_id integer NOT NULL REFERENCES benutzer(id) ON DELETE CASCADE,
-  erstellt    timestamptz NOT NULL DEFAULT now(),
-  ablauf      timestamptz NOT NULL
+  user_id integer NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+  created    timestamptz NOT NULL DEFAULT now(),
+  expires      timestamptz NOT NULL
 )
 -- ---
--- Verbrauch und Kosten (app/kosten.py). richtung: bezug (Verbrauch kostet) oder erzeugung (Erzeugung oder
--- Einspeisung bringt Ertrag, z. B. PV). Preis je Zähler: ohne, fest (preis_fest in Euro je Einheit des Zählers) oder aus
--- einer Preisreihe (preis_reihe; ihre Werte gelten in Cent oder Euro je Einheit, preis_einheit). Währung ist immer Euro.
-ALTER TABLE reihe ADD COLUMN IF NOT EXISTS richtung text NOT NULL DEFAULT 'bezug' CHECK (richtung IN ('bezug','erzeugung'))
+-- Consumption and cost (app/cost.py). direction: consumption (consumption costs money) or generation (generation or
+-- feed-in earns revenue, e.g. PV). Price per counter: none, fixed (price_fixed in euro per unit of the counter) or from
+-- a price series (price_series; its values count in cent or euro per unit, price_unit). The currency is always euro.
+ALTER TABLE series ADD COLUMN IF NOT EXISTS direction text NOT NULL DEFAULT 'consumption' CHECK (direction IN ('consumption','generation'))
 -- ---
-ALTER TABLE reihe ADD COLUMN IF NOT EXISTS preis_art text NOT NULL DEFAULT 'ohne' CHECK (preis_art IN ('ohne','fest','reihe'))
+ALTER TABLE series ADD COLUMN IF NOT EXISTS price_kind text NOT NULL DEFAULT 'none' CHECK (price_kind IN ('none','fixed','series'))
 -- ---
-ALTER TABLE reihe ADD COLUMN IF NOT EXISTS preis_fest double precision CHECK (preis_fest IS NULL OR preis_fest >= 0)
+ALTER TABLE series ADD COLUMN IF NOT EXISTS price_fixed double precision CHECK (price_fixed IS NULL OR price_fixed >= 0)
 -- ---
-ALTER TABLE reihe ADD COLUMN IF NOT EXISTS preis_reihe integer REFERENCES reihe(id) ON DELETE SET NULL
+ALTER TABLE series ADD COLUMN IF NOT EXISTS price_series integer REFERENCES series(id) ON DELETE SET NULL
 -- ---
-ALTER TABLE reihe ADD COLUMN IF NOT EXISTS preis_einheit text NOT NULL DEFAULT 'ct' CHECK (preis_einheit IN ('ct','eur'))
+ALTER TABLE series ADD COLUMN IF NOT EXISTS price_unit text NOT NULL DEFAULT 'ct' CHECK (price_unit IN ('ct','eur'))
 -- ---
--- Home Assistant als Quelle (12/2026): ein Eintrag in broker mit typ='ha'. host = Adresse von HA (http(s)://…),
--- passwort_enc = langlebiges Zugangstoken (Fernet wie das Broker-Passwort). Im Add-on: host = http://supervisor/core
--- ohne gespeichertes Token (der Collector nimmt SUPERVISOR_TOKEN aus der Umgebung). ha_zustaende: Abbildung von
--- Zustandstexten auf 1/0 (NULL = Standard aus app/collector/ha.py).
-ALTER TABLE broker ADD COLUMN IF NOT EXISTS ha_zustaende jsonb
+-- Home Assistant as a source (12/2026): an entry in broker with type='ha'. host = address of HA (http(s)://…),
+-- password_enc = long-lived access token (Fernet, like the broker password). In the add-on: host = http://supervisor/core
+-- without a stored token (the collector takes SUPERVISOR_TOKEN from the environment). ha_states: mapping of
+-- state texts to 1/0 (NULL = default from app/collector/ha.py).
+ALTER TABLE broker ADD COLUMN IF NOT EXISTS ha_states jsonb
 -- ---
--- Zusatzangaben je Topic im Baum (Home Assistant: Anzeigename, Bereich, entity_id, Einheit, Klassen).
-ALTER TABLE topic_baum ADD COLUMN IF NOT EXISTS info jsonb
+-- Extra information per topic in the tree (Home Assistant: display name, area, entity_id, unit, classes).
+ALTER TABLE topic_tree ADD COLUMN IF NOT EXISTS info jsonb

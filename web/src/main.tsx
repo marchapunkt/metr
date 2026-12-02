@@ -5,16 +5,16 @@ import "@fontsource-variable/inter-tight";
 import "./theme/tokens.css";
 import "./theme/mqtt-themes.css";
 import "./styles.css";
-import "./theme/stil-offen.css";
-import "./theme/stil-kacheln.css";
-import "./theme/tiefe-werte.css";   // Wirkung: Werte aus dem Designsystem (data-wirkung), Regeln in tiefe.css
-import "./tiefe.css";
+import "./theme/style-open.css";
+import "./theme/style-tiles.css";
+import "./theme/depth-values.css";   // finish: values from the design system (data-finish), rules in depth.css
+import "./depth.css";
 import { App } from "./App";
-import { eigenesThemeStarten } from "./darstellung";
+import { startCustomTheme } from "./appearance";
 
-// Darstellung: das Theme setzt das Skript in index.html vor dem ersten Rendern (Schlüssel metr.theme); hier nur die Grundgröße
+// Appearance: the script in index.html sets the theme before the first render (key metr.theme); here only the base size
 try {
-  const g = localStorage.getItem("shell.groesse"); if (g) document.documentElement.setAttribute("data-groesse", g);
-} catch { /* Standard */ }
-eigenesThemeStarten();   // gewähltes eigenes Theme mit der aktuellen Ableitung (das Skript in index.html nutzt den Zwischenstand)
+  const g = localStorage.getItem("shell.size"); if (g) document.documentElement.setAttribute("data-size", g);
+} catch { /* default */ }
+startCustomTheme();   // start the selected custom theme with the current derivation (the script in index.html uses the cached state)
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);

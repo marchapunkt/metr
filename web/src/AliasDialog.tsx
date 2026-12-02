@@ -1,18 +1,18 @@
 import { useState } from "react";
 import { Dialog } from "./ui";
-import { T } from "./texte";
+import { T } from "./i18n";
 
-/** Kleines Eingabefeld für den Alias: Enter speichert, Esc bricht ab. Leer = Standardname. */
-export function AliasDialog({ titel = T.aliasDialogTitel, knopf = T.aliasSpeichern, start, topic, ok, zu }: { titel?: string; knopf?: string; start: string; topic: string; ok: (alias: string) => void; zu: () => void }) {
+/** Small input field for the alias: Enter saves, Esc cancels. Empty = default name. */
+export function AliasDialog({ title = T.aliasDialogTitle, button = T.aliasSave, start, topic, ok, close }: { title?: string; button?: string; start: string; topic: string; ok: (alias: string) => void; close: () => void }) {
   const [a, setA] = useState(start);
-  const speichern = () => { ok(a.trim()); zu(); };
+  const save = () => { ok(a.trim()); close(); };
   return (
-    <Dialog titel={titel} offen zu={zu} aktionen={<><button type="button" className="knopf" onClick={zu}>{T.abbrechen}</button><button type="button" className="knopf knopf-primaer" onClick={speichern}>{knopf}</button></>}>
-      <label className="feld"><span>{T.alias}</span>
-        <input autoFocus value={a} maxLength={80} onChange={(e) => setA(e.target.value)} aria-describedby="alias-hinweis" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); speichern(); } }} />
+    <Dialog title={title} open close={close} actions={<><button type="button" className="button" onClick={close}>{T.cancel}</button><button type="button" className="button button-primary" onClick={save}>{button}</button></>}>
+      <label className="field"><span>{T.alias}</span>
+        <input autoFocus value={a} maxLength={80} onChange={(e) => setA(e.target.value)} aria-describedby="alias-hint" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } }} />
       </label>
-      <p id="alias-hinweis" className="klein">{T.aliasHinweis}</p>
-      <p className="klein alias-topic" title={topic}>{T.topicPfad}: {topic}</p>
+      <p id="alias-hint" className="small">{T.aliasHint}</p>
+      <p className="small alias-topic" title={topic}>{T.topicPath}: {topic}</p>
     </Dialog>
   );
 }

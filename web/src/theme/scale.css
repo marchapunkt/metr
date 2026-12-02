@@ -1,0 +1,10 @@
+/* Base scale: --scale controls all pixel values (build plugin dev/px-scale.mjs: Npx -> calc(N * var(--px)))
+   and the root font size (rem, Tailwind). Below 1280 px it stays at 100 %. Choice: attribute data-size (Settings > Appearance). */
+:root { --scale: 1; --px: calc(1px * var(--scale)); font-size: calc(16px * var(--scale)); }
+@media (min-width: 1280px) {
+  :root { --scale: 0.75; }
+  :root[data-size="75"] { --scale: 0.75; }
+  :root[data-size="85"] { --scale: 0.85; }
+  :root[data-size="100"] { --scale: 1; }
+  :root[data-size="115"] { --scale: 1.15; }
+}

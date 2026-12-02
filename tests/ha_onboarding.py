@@ -1,9 +1,9 @@
-"""Frisches Home Assistant im Testcontainer einrichten und ein langlebiges Zugangstoken anlegen (ohne Browser).
+"""Set up a fresh Home Assistant in the test container and create a long-lived access token (no browser).
 
-Ablauf: warten, bis HA antwortet (höchstens 240 s) -> Onboarding-Schritt "Benutzer" per API (liefert einen
-Autorisierungscode) -> /auth/token (Zugangstoken, 30 min) -> WebSocket auth/long_lived_access_token (10 Jahre).
-Das Token landet in <datei> (Modus 600), nie auf der Konsole. Ist HA schon eingerichtet und das Token in <datei> gilt
-noch, ändert sich nichts. Aufruf: python tests/ha_onboarding.py <url> <datei>
+Flow: wait until HA answers (240 s at most) -> onboarding step "user" via API (returns an
+authorization code) -> /auth/token (access token, 30 min) -> WebSocket auth/long_lived_access_token (10 years).
+The token goes to <datei> (mode 600), never to the console. If HA is already set up and the token in <datei> is
+still valid, nothing changes. Usage: python tests/ha_onboarding.py <url> <datei>
 """
 import json
 import os
@@ -15,7 +15,7 @@ import httpx
 from websockets.sync.client import connect
 
 
-def token_gilt(url: str, token: str) -> bool:
+def token_valid(url: str, token: str) -> bool:
     try:
         with connect(url.replace("http", "ws", 1) + "/api/websocket", open_timeout=10) as ws:
             ws.recv(timeout=10)
@@ -25,32 +25,32 @@ def token_gilt(url: str, token: str) -> bool:
         return False
 
 
-def main(url: str, datei: str) -> int:
+def main(url: str, file: str) -> int:
     url = url.rstrip("/")
-    ende = time.time() + 240
-    schritte = None
-    while time.time() < ende:
+    end_at = time.time() + 240
+    steps = None
+    while time.time() < end_at:
         try:
             r = httpx.get(url + "/api/onboarding", timeout=5)
             if r.status_code == 200:
-                schritte = {s["step"]: s["done"] for s in r.json()}
+                steps = {s["step"]: s["done"] for s in r.json()}
                 break
-            # Onboarding abgeschlossen und HA neu gestartet: der Endpunkt wird nicht mehr geladen (404). Während des
-            # Starts antwortet HA ebenfalls mit 404; darum nur mit gültigem Token als eingerichtet werten.
-            if r.status_code == 404 and os.path.exists(datei) and token_gilt(url, open(datei).read().strip()):
-                schritte = {"user": True}
+            # Onboarding finished and HA restarted: the endpoint is no longer loaded (404). During
+            # startup HA also answers 404; so count it as set up only with a valid token.
+            if r.status_code == 404 and os.path.exists(file) and token_valid(url, open(file).read().strip()):
+                steps = {"user": True}
                 break
         except (httpx.HTTPError, ValueError):
             pass
         time.sleep(2)
-    if schritte is None:
-        print("Home Assistant antwortet nicht")
+    if steps is None:
+        print("Home Assistant does not answer")
         return 1
-    if schritte.get("user"):
-        if os.path.exists(datei) and token_gilt(url, open(datei).read().strip()):
-            print("schon eingerichtet, Token gilt")
+    if steps.get("user"):
+        if os.path.exists(file) and token_valid(url, open(file).read().strip()):
+            print("already set up, token valid")
             return 0
-        print("Home Assistant ist eingerichtet, aber das Token fehlt: stack.sh ha-down, dann neu")
+        print("Home Assistant is set up, but the token is missing: stack.sh ha-down, then start again")
         return 1
     cid = url + "/"
     r = httpx.post(url + "/api/onboarding/users", json={"client_id": cid, "name": "METR Test", "username": "metrtest",
@@ -59,30 +59,30 @@ def main(url: str, datei: str) -> int:
     code = r.json()["auth_code"]
     r = httpx.post(url + "/auth/token", data={"grant_type": "authorization_code", "code": code, "client_id": cid}, timeout=30)
     r.raise_for_status()
-    zugang = r.json()["access_token"]
+    access = r.json()["access_token"]
     with connect(url.replace("http", "ws", 1) + "/api/websocket", open_timeout=10) as ws:
         ws.recv(timeout=10)
-        ws.send(json.dumps({"type": "auth", "access_token": zugang}))
+        ws.send(json.dumps({"type": "auth", "access_token": access}))
         if json.loads(ws.recv(timeout=10)).get("type") != "auth_ok":
-            print("Anmeldung mit dem Zugangstoken abgelehnt")
+            print("Login with the access token rejected")
             return 1
         ws.send(json.dumps({"id": 1, "type": "auth/long_lived_access_token", "client_name": "metr-test", "lifespan": 3650}))
         m = json.loads(ws.recv(timeout=10))
         if not m.get("success"):
-            print("langlebiges Token nicht angelegt")
+            print("long-lived token not created")
             return 1
         token = m["result"]
-    fd = os.open(datei, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd = os.open(file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(token)
-    # restliche Onboarding-Schritte abschließen (sonst zeigt HA im Browser wieder den Assistenten)
-    h = {"Authorization": f"Bearer {zugang}"}
-    for pfad, body in (("core_config", {}), ("analytics", {}), ("integration", {"client_id": cid, "redirect_uri": cid})):
+    # finish the remaining onboarding steps (otherwise HA shows the wizard again in the browser)
+    h = {"Authorization": f"Bearer {access}"}
+    for path, body in (("core_config", {}), ("analytics", {}), ("integration", {"client_id": cid, "redirect_uri": cid})):
         try:
-            httpx.post(f"{url}/api/onboarding/{pfad}", json=body, headers=h, timeout=15)
+            httpx.post(f"{url}/api/onboarding/{path}", json=body, headers=h, timeout=15)
         except httpx.HTTPError:
             pass
-    print("eingerichtet, langlebiges Token angelegt")
+    print("set up, long-lived token created")
     return 0
 
 
