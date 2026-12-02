@@ -34,11 +34,11 @@ jobs:
       - name: MCP
         run: bash tests/run.sh mcp
       - name: Package (sign-in, MCP key, update, updater, backup)
-        run: bash tests/run.sh paket
+        run: bash tests/run.sh package
       - name: Web interface in a browser
         run: |
           (cd web && npm ci --no-audit --no-fund && npx playwright install --with-deps chromium)
-          bash tests/run.sh oberflaeche
+          bash tests/run.sh ui
 
   images:
     if: startsWith(github.ref, 'refs/tags/v')
