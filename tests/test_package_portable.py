@@ -43,8 +43,10 @@ def filled_env(profiles="db,updater", extra=None) -> dict:
 
 
 def compose_config(ordner: pathlib.Path) -> dict:
+    # the shell environment wins over .env in Compose: keep METR_* and COMPOSE_* of the caller (CI sets some) out
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("METR_", "COMPOSE_"))}
     r = subprocess.run([*D, "compose", "--project-directory", str(ordner), "config", "--format", "json"],
-                       capture_output=True, text=True, timeout=60)
+                       capture_output=True, text=True, timeout=60, env=env)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
 
