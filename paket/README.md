@@ -137,7 +137,7 @@ Port 8098 is open only for these calls. The interface shows the finished command
 
 **Docker Desktop (Windows, macOS):** the app sees every sender with the address of the Docker network gateway (for example
 `172.18.0.1`), not with the real address of the device (measured on Windows 11 with Docker Desktop 4.101). A source that allows only
-`192.168.1.0/24` therefore rejects every call. Allow the private Docker range `172.16.0.0/12` for the source instead
+`192.0.2.0/24` therefore rejects every call. Allow the private Docker range `172.16.0.0/12` for the source instead
 (the rejected address is shown in the source log). The key in the address remains the protection. On Linux the real address arrives.
 
 ## Home Assistant

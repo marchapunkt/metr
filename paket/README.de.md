@@ -127,7 +127,7 @@ Port 8098 ist nur für diese Aufrufe offen. Die Oberfläche zeigt die fertigen B
 
 **Docker Desktop (Windows, macOS):** Die App sieht jeden Absender mit der Adresse des Docker-Netz-Gateways (z. B.
 `172.18.0.1`), nicht mit der echten Adresse des Geräts (gemessen unter Windows 11 mit Docker Desktop 4.101). Eine Quelle, die nur
-`192.168.1.0/24` erlaubt, weist deshalb jeden Aufruf ab. Erlaube stattdessen den privaten Docker-Bereich `172.16.0.0/12`
+`192.0.2.0/24` erlaubt, weist deshalb jeden Aufruf ab. Erlaube stattdessen den privaten Docker-Bereich `172.16.0.0/12`
 (die abgewiesene Adresse steht im Protokoll der Quelle). Der Schlüssel in der Adresse bleibt der Schutz. Unter Linux kommt die echte Adresse an.
 
 ## Home Assistant
