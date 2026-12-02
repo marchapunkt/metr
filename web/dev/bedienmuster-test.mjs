@@ -15,7 +15,9 @@ const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.a
 const API = arg("--api"), MQTT = arg("--mqtt"), STACK = arg("--stack");
 if (!API || !MQTT) { console.error("Aufruf: node dev/bedienmuster-test.mjs --api <URL> --mqtt <host:port> [--stack <stack.sh>]"); process.exit(2); }
 const BASIS = API.replace(/\/$/, "");
-const browser = await chromium.launch();
+// Die Feldreihenfolge von <input type=date> bei Tastatureingabe (TT MM JJJJ oder MM TT JJJJ) richtet sich in Chromium nach der Sprache des Prozesses
+// (LANGUAGE/LANG), nicht nach der Kontext-Locale. Ohne feste Sprache hängt der Test sonst vom Rechner ab (GitHub-Runner: en-US, Lab: de-DE).
+const browser = await chromium.launch({ args: ["--lang=de-DE"], env: { ...process.env, LANGUAGE: "de_DE" } });
 let bestanden = 0, fehler = 0;
 const ok = (name, bed, info = "") => { if (bed) { bestanden++; console.log("  bestanden:", name); } else { fehler++; console.log("  FEHLGESCHLAGEN:", name, info); } };
 const NUR = arg("--nur") || process.env.BEDIENMUSTER_NUR;   // nur Gruppen, deren Überschrift diesen Text enthält (Entwicklungshilfe)
@@ -863,9 +865,12 @@ try {
     ok("ganze Oberfläche zeigt den neuen Hintergrund sofort", await bis(async () => (await koerper()) === rgbVon(h1.grund), 3000), await koerper());
     ok("Alternativen angeboten", (await page.locator("[data-alternative]").count()) >= 2);
     await page.locator('[data-alternative="1"]').click();
+    // Das Hex-Feld folgt dem Zustand über einen Effekt (ein Bild später): erst warten, bis es sich geändert hat, nicht sofort lesen.
+    await bis(async () => JSON.stringify(await hexe()) !== JSON.stringify(h1), 3000);
     const h2 = await hexe();
     ok("Alternative gewählt: andere Verteilung", JSON.stringify(h2) !== JSON.stringify(h1));
     await page.locator("[data-tauschen]").click();
+    await bis(async () => JSON.stringify(await hexe()) !== JSON.stringify(h2), 3000);
     const h3 = await hexe();
     ok("Ebenen tauschen: Hintergrund und Vordergrund getauscht", h3.grund === h2.karte && h3.karte === h2.grund && h3.akzent === h2.akzent);
     // Ebene ändern: per Hex-Eingabe und per Farbfeld (auch mit der Tastatur)
