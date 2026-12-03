@@ -426,7 +426,16 @@ def test_event_carries_time_of_detection(fresh):
 def test_write_failure_is_visible_in_status_and_events(api, key, tmp_path, monkeypatch, pub):
     import httpx
     from conftest import CollectorProcess
-    monkeypatch.setenv("METR_WRITE_ERROR_SECONDS", "4")
+    # The failure ends after this many seconds without a failed write (intended behavior, then event write_recovered). Only the first
+    # failing value is lost; steps 1 and 2 must stay well inside this time even on a slow or busy machine, otherwise the failure
+    # would end in between and start again (second write_error event, or "write_error": None in the collector status).
+    quiet = 20
+    monkeypatch.setenv("METR_WRITE_ERROR_SECONDS", str(quiet))
+    # No leftovers of earlier tests or suites on a reused database: events of this kind and a trigger from an aborted run
+    sql("DROP TRIGGER IF EXISTS test_refuse ON reading", fetch=False)
+    sql("DROP FUNCTION IF EXISTS test_refuse()", fetch=False)
+    sql("ALTER TABLE series ALTER COLUMN direction SET DEFAULT 'consumption'", fetch=False)
+    sql("DELETE FROM event WHERE kind IN ('write_error', 'write_recovered')", fetch=False)
     col = CollectorProcess(tmp_path / "collector.log", key)
     col.start()
     status = lambda: api.get("/api/status").json()   # noqa: E731
@@ -464,9 +473,10 @@ def test_write_failure_is_visible_in_status_and_events(api, key, tmp_path, monke
         sql("DROP TRIGGER test_refuse ON reading", fetch=False)
         wait(lambda: sql("SELECT count(*) FROM reading m JOIN series r ON r.id=m.series_id WHERE r.topic='broken/c'")[0][0] == 1,
              10, 0.3, "held value stored")
-        st = wait(lambda: (s := status())["database"] == "ok" and s, 15, 0.5, "status ok again")
+        st = wait(lambda: (s := status())["database"] == "ok" and s, quiet + 30, 0.5, "status ok again")
         assert st["collector"] == "ok" and st["database_problem"] is None, st
         wait(lambda: sql("SELECT count(*) FROM event WHERE kind='write_recovered'")[0][0] == 1, 10, 0.3, "event write_recovered")
+        assert sql("SELECT count(*) FROM event WHERE kind='write_error'")[0][0] == 1   # one event per failure, none after recovery
     finally:
         col.stop()
         sql("DROP TRIGGER IF EXISTS test_refuse ON reading", fetch=False)
