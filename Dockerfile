@@ -4,7 +4,7 @@
 # VERSION (semver) appears in the UI and is used for the update check.
 
 # Stage 1: build the UI (a fresh clone never has web/dist; the folder is gitignored)
-FROM --platform=$BUILDPLATFORM node:22-slim AS web
+FROM --platform=$BUILDPLATFORM node:25-slim AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
