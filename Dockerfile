@@ -17,7 +17,7 @@ RUN npm run build
 # Docker CLI with Compose plugin for the updater (static binaries, for amd64 and arm64)
 FROM docker:27-cli AS dockercli
 
-FROM python:3.13-slim AS updater
+FROM python:3.15-slim AS updater
 ARG VERSION=0.0.0-dev
 COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=dockercli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
@@ -26,7 +26,7 @@ ENV PYTHONUNBUFFERED=1 METR_BUILD_VERSION=${VERSION}
 # runs as root: the Docker socket requires it (security model: README, section Update)
 CMD ["python", "/srv/updater.py"]
 
-FROM python:3.13-slim AS app
+FROM python:3.15-slim AS app
 ARG VERSION=0.0.0-dev
 LABEL org.opencontainers.image.description="Records MQTT and HTTP values, statistics, dashboards, MCP for agents" \
       org.opencontainers.image.licenses="MIT" \
