@@ -16,6 +16,12 @@ equal("Noon winter time: day starts 0:00 = 23:00 UTC on the previous day", start
 equal("23:59:59 Berlin still belongs to the day", startOfDay(z("2026-12-01T22:59:59Z")), z("2026-11-30T23:00:00Z"));
 equal("0:00:00 Berlin starts the new day", startOfDay(z("2026-12-01T23:00:00Z")), z("2026-12-01T23:00:00Z"));
 equal("0:00:01 Berlin in the new day", startOfDay(z("2026-12-01T23:00:01Z")), z("2026-12-01T23:00:00Z"));
+// "Yesterday" is the previous day in the installation time zone, not in UTC or the browser time zone (the Node process may run in either)
+equal("Just after midnight Berlin (23:30 UTC still the old UTC day): yesterday starts on the previous Berlin day", shift(startOfDay(z("2026-12-02T23:30:00Z")), "day", -1), z("2026-12-01T23:00:00Z"));
+equal("Just after midnight Berlin: today starts 23:00 UTC", startOfDay(z("2026-12-02T23:30:00Z")), z("2026-12-02T23:00:00Z"));
+equal("Just before midnight Berlin (22:30 UTC): yesterday starts on the previous Berlin day", shift(startOfDay(z("2026-12-02T22:30:00Z")), "day", -1), z("2026-11-30T23:00:00Z"));
+equal("Just after midnight Berlin: yesterday as a date", dateText(shift(z("2026-12-02T23:30:00Z"), "day", -1)), "2026-12-02");
+equal("Midday Berlin: yesterday as a date", dateText(shift(z("2026-12-03T11:00:00Z"), "day", -1)), "2026-12-02");
 equal("Summer time: 0:00 = 22:00 UTC on the previous day", startOfDay(z("2026-07-15T10:00:00Z")), z("2026-07-14T22:00:00Z"));
 
 console.log("Summer/winter time days");

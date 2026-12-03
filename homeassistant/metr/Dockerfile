@@ -3,7 +3,7 @@
 # like the Compose package (index for both architectures). The application comes from the published image of the
 # same version: BUILD_VERSION is the add-on version from config.yaml (same number, without "v").
 ARG METR_IMAGE=ghcr.io/marchapunkt/metr
-ARG BUILD_VERSION=0.1.0
+ARG BUILD_VERSION=0.1.1
 FROM ${METR_IMAGE}:${BUILD_VERSION} AS metr
 
 FROM timescale/timescaledb:2.32.1-pg17@sha256:2f5e6969faa5cd7f4b075d65f124e30dc50d456b7b807e5c1acd9d51ba7df51c

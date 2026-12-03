@@ -1196,9 +1196,17 @@ try {
     ok("Legend: comparison value carries date and time of yesterday", /\d\d:\d\d/.test(await leg.locator(".comparison-entry").first().innerText()) && (await leg.locator(".comparison-entry").first().innerText()).includes(yesterday), await leg.locator(".comparison-entry").first().innerText());
     {
       const bb = await k("k1").boundingBox();
-      await page.mouse.move(bb.x + bb.width * 0.35, bb.y + bb.height * 0.45);
-      const tip = await end(async () => { const t = await page.locator('[data-tile-id="k1"] .chart > div:not(:first-child)').allInnerTexts(); return t.find((x) => x.includes("(Vortag)")); }, 5000);
-      ok("Tooltip: current value, comparison value with the actual date of yesterday, and difference", !!tip && tip.includes(yesterday) && /Differenz [+−]\d/.test(tip) && tip.indexOf("Temperatur 1 (Vortag)") > tip.indexOf("Temperatur 1"), String(tip));
+      // The axis always spans the whole day, so a fixed hover position can lie in the future (shortly after midnight there is
+      // no current value there, only the comparison, and so no difference). Hover from the left edge to the right edge and take
+      // the first position where a current value exists; the expectations stay the same.
+      const full = (tip) => !!tip && tip.includes(yesterday) && /Differenz [+−]\d/.test(tip) && tip.indexOf("Temperatur 1 (Vortag)") > tip.indexOf("Temperatur 1");
+      let tip;
+      for (const f of [0.35, 0.05, 0.12, 0.2, 0.28, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95]) {
+        await page.mouse.move(bb.x + bb.width * f, bb.y + bb.height * 0.45);
+        tip = await end(async () => { const t = await page.locator('[data-tile-id="k1"] .chart > div:not(:first-child)').allInnerTexts(); return t.find((x) => x.includes("(Vortag)")); }, 2500);
+        if (full(tip)) break;
+      }
+      ok("Tooltip: current value, comparison value with the actual date of yesterday, and difference", full(tip), String(tip));
       await page.mouse.move(0, 0);
     }
     await page.reload(); await page.waitForSelector('[data-tile-id="k1"] .chart');

@@ -86,6 +86,20 @@ All options are listed at the top of `install.sh`.
 Language: the script speaks German if `LANG` starts with `de`, otherwise English. Set `METR_LANGUAGE=de` or
 `METR_LANGUAGE=en` before `bash` to choose. The choice is then stored as `METR_LANGUAGE` in `.env`.
 
+A fixed version instead of the newest: set `METR_VERSION` before `bash`, for example
+`curl -fsSL …/install.sh | METR_VERSION=0.1.0 bash`. The number is the release without the leading `v`. The script
+writes it to `.env`, and Compose then uses it as the image tag for the app and the update service (default: `latest`).
+The bundled database is pinned separately and does not follow it. With a fixed version, `docker compose pull` and the
+update button fetch the same version again; to move to another one, change `METR_VERSION` in `.env`, then run
+`docker compose pull` and `docker compose up -d`. The script and `docker-compose.yml` themselves always come from the
+`main` branch.
+
+Second installation on the same computer: give it its own folder, its own project name and its own ports, for example
+`curl -fsSL …/install.sh | METR_DIR=~/metr-test METR_PROJECT=metr-test METR_PORT=9000 METR_INGEST_PORT=9001 bash`.
+The project name (`COMPOSE_PROJECT_NAME` in `.env`) gives the containers, the network and the volumes (database data,
+backups) their own names, so the two installations do not share data. Only the two ports are fixed on the host
+(`METR_PORT`, `METR_INGEST_PORT`); they must differ. Without the script, do the same by hand in the new folder's `.env`.
+
 ## Install on Windows
 
 You need Windows 10 or 11 (64-bit) and Docker Desktop with the WSL 2 backend (the default). Start Docker Desktop and
@@ -101,6 +115,9 @@ with random passwords and the key (only your user may read it), downloads the im
 shows the address. It works with Windows PowerShell 5.1 and PowerShell 7. Options, for example another port or folder:
 `powershell -ExecutionPolicy Bypass -File .\install.ps1 -Port 9000 -Dir D:\metr` (all options are listed at the
 top of the script).
+
+On Windows the same settings are `-Version 0.1.0` for a fixed version, and `-Dir`, `-Project`, `-Port`, `-IngestPort`
+for a second installation (see above).
 
 Differences to Linux: the backups stay in the Docker volume `backups` (no folder permissions needed). To copy them
 to a folder: `docker compose cp backup:/backup .\backups` in the installation folder. All other commands in this
@@ -212,6 +229,8 @@ docker compose exec -T db psql -U mqtt -d postgres -c "DROP DATABASE IF EXISTS m
 # Roles exist per database server and are not part of the backup: create them first
 docker compose exec -T db psql -U mqtt -d mqtt -c "CREATE ROLE reader NOLOGIN" -c "CREATE ROLE agent_writer NOLOGIN"
 docker compose exec -T db psql -U mqtt -d mqtt -c "CREATE EXTENSION IF NOT EXISTS timescaledb" -c "SELECT timescaledb_pre_restore()"
+# The file name starts with daily-, pre-update- or manual-, for example daily-YYYYMMDD-HHMMSS.dump
+# or, for a backup you made with "now manual", manual-YYYYMMDD-HHMMSS.dump
 docker compose exec -T backup python -m app.backup restore daily-YYYYMMDD-HHMMSS.dump
 docker compose exec -T db psql -U mqtt -d mqtt -c "SELECT timescaledb_post_restore()"
 docker compose up -d

@@ -80,6 +80,20 @@ Andere Ports oder ein anderer Ordner: Werte vor `bash` setzen, z. B.
 Sprache: Das Skript meldet sich auf Deutsch, wenn `LANG` mit `de` beginnt, sonst auf Englisch. Mit `METR_LANGUAGE=de`
 oder `METR_LANGUAGE=en` vor `bash` legst du sie fest. Die Wahl steht danach als `METR_LANGUAGE` in der `.env`.
 
+Eine feste Version statt der neuesten: `METR_VERSION` vor `bash` setzen, z. B.
+`curl -fsSL …/install.sh | METR_VERSION=0.1.0 bash`. Die Zahl ist das Release ohne das führende `v`. Das Skript trägt
+sie in die `.env` ein, und Compose nutzt sie als Image-Tag für die App und den Update-Dienst (Standard: `latest`).
+Die mitgelieferte Datenbank ist getrennt festgelegt und folgt ihr nicht. Bei fester Version holen `docker compose pull`
+und der Update-Knopf wieder dieselbe Version; zum Wechseln `METR_VERSION` in der `.env` ändern, dann
+`docker compose pull` und `docker compose up -d`. Das Skript und die `docker-compose.yml` kommen immer vom Zweig `main`.
+
+Zweite Installation auf demselben Rechner: eigener Ordner, eigener Projektname und eigene Ports, z. B.
+`curl -fsSL …/install.sh | METR_DIR=~/metr-test METR_PROJECT=metr-test METR_PORT=9000 METR_INGEST_PORT=9001 bash`.
+Der Projektname (`COMPOSE_PROJECT_NAME` in der `.env`) gibt Containern, Netz und Volumes (Datenbank, Sicherungen)
+eigene Namen, die beiden Installationen teilen also keine Daten. Fest auf dem Rechner sind nur die zwei Ports
+(`METR_PORT`, `METR_INGEST_PORT`); sie müssen sich unterscheiden. Ohne Skript machst du dasselbe von Hand in der `.env`
+des neuen Ordners.
+
 ## Installieren unter Windows
 
 Du brauchst Windows 10 oder 11 (64 Bit) und Docker Desktop mit WSL-2-Backend (Standard). Starte Docker Desktop und
@@ -94,6 +108,9 @@ Das Skript macht dasselbe wie `install.sh`: Ordner `metr` im Benutzerordner, `.e
 Schlüssel (nur dein Benutzer darf sie lesen), Images laden, starten, Adresse anzeigen. Es läuft mit Windows PowerShell
 5.1 und PowerShell 7; seine Meldungen sind englisch. Optionen, z. B.
 `powershell -ExecutionPolicy Bypass -File .\install.ps1 -Port 9000 -Dir D:\metr` (Liste oben im Skript).
+
+Unter Windows heißen die Einstellungen `-Version 0.1.0` für eine feste Version und `-Dir`, `-Project`, `-Port`,
+`-IngestPort` für eine zweite Installation (siehe oben).
 
 Unterschied zu Linux: Die Sicherungen bleiben im Docker-Volume `backups`. In einen Ordner kopieren:
 `docker compose cp backup:/backup .\backups` im Installationsordner. Alle anderen Befehle dieser Anleitung
@@ -200,6 +217,8 @@ docker compose exec -T db psql -U mqtt -d postgres -c "DROP DATABASE IF EXISTS m
 # Rollen gibt es je Datenbankserver, sie stehen nicht in der Sicherung: zuerst create
 docker compose exec -T db psql -U mqtt -d mqtt -c "CREATE ROLE reader NOLOGIN" -c "CREATE ROLE agent_writer NOLOGIN"
 docker compose exec -T db psql -U mqtt -d mqtt -c "CREATE EXTENSION IF NOT EXISTS timescaledb" -c "SELECT timescaledb_pre_restore()"
+# Der Dateiname beginnt mit daily-, pre-update- oder manual-, z. B. daily-JJJJMMTT-HHMMSS.dump
+# oder, bei einer selbst mit "now manual" erzeugten Sicherung, manual-JJJJMMTT-HHMMSS.dump
 docker compose exec -T backup python -m app.backup restore daily-JJJJMMTT-HHMMSS.dump
 docker compose exec -T db psql -U mqtt -d mqtt -c "SELECT timescaledb_post_restore()"
 docker compose up -d

@@ -5,6 +5,18 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-03
+
+### Changed
+
+- Updated dependencies: minimum versions of `uvicorn`, `httpx` and `pydantic`, and the web packages `lucide-react` and `playwright` (test tool).
+
+### Documentation
+
+- README: install a fixed version with `METR_VERSION` (Linux and Windows).
+- README: run a second installation on the same computer (own folder, project name and ports).
+- README: the restore example also shows a `manual-…` backup file.
+
 ## [0.1.0] - 2026-12-02
 
 First public release.
@@ -26,5 +38,6 @@ First public release.
 - Write failures of the database are shown in the status and in the event log.
 - Container images for amd64 and arm64 on `ghcr.io`.
 
-[Unreleased]: https://github.com/marchapunkt/metr/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/marchapunkt/metr/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/marchapunkt/metr/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/marchapunkt/metr/releases/tag/v0.1.0
