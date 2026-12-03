@@ -77,7 +77,10 @@ def update():
 
 
 def hour_now():
-    return datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    # METR_TEST_HOUR_SHIFT=k: pretend it is k hours earlier (the data lies further in the past). Lets you run the suite as if it
+    # were every hour of the day (for k in 0..23) and so find tests whose result depends on the time of day.
+    shift = int(__import__("os").environ.get("METR_TEST_HOUR_SHIFT", "0"))
+    return datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) - timedelta(hours=shift)
 
 
 def test_tool_list(mcp):
@@ -242,7 +245,10 @@ def test_anomalies(mcp):
     while t < end_at:
         h = t.astimezone(__import__("zoneinfo").ZoneInfo("Europe/Berlin")).hour
         if not (gap[0] <= t < gap[1]):
-            w = 10 + 0.5 * h + rng.gauss(0, 0.2) + (30 if t == peak else 0)
+            # Bounded noise: with Gaussian noise the number of chance outliers (robust z >= 3.5 against 28 values of the same hour)
+            # depends on which noise values fall on which hour of the day, i.e. on the time of day the test runs. Uniform noise
+            # stays below z = 1.4 whatever the time of day; only the real peak may stand out.
+            w = 10 + 0.5 * h + rng.uniform(-0.3, 0.3) + (30 if t == peak else 0)
             p.append((t + timedelta(minutes=10), w, None))
         t += timedelta(hours=1)
     fill(rid, p)

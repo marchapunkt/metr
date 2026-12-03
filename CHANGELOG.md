@@ -11,6 +11,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - Updated dependencies: minimum versions of `uvicorn`, `httpx` and `pydantic`, and the web packages `lucide-react` and `playwright` (test tool).
 
+### Fixed
+
+- A change you save in the interface (for example a unit) could, in rare cases, be overwritten by the automatic filling of empty fields that ran at the same moment. The automatic filling now writes only if the series is unchanged since it read it.
+
 ### Documentation
 
 - README: install a fixed version with `METR_VERSION` (Linux and Windows).

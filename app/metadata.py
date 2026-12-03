@@ -115,7 +115,11 @@ def backfill(c, ha: dict | None = None) -> int:
             continue
         auto2 = sorted(set(auto) | set(new_value))
         source2 = q if q != "derivation" and any(ha.get((bid, topic, field), {}).get(k) == w for k, w in new_value.items()) else (source or "derivation")
-        c.execute(f"UPDATE series SET {', '.join(k + '=%s' for k in new_value)}, meta_auto=%s, meta_source=%s WHERE id=%s",
-                  (*new_value.values(), auto2, source2, rid))
-        n += 1
+        # Only if the row is still as read above: a user change that was saved in between (it sets meta_manual) must not be
+        # overwritten with a suggestion; the next pass looks at the row again.
+        done = c.execute(f"UPDATE series SET {', '.join(k + '=%s' for k in new_value)}, meta_auto=%s, meta_source=%s "
+                         f"WHERE id=%s AND meta_manual=%s::text[] AND meta_auto=%s::text[] AND "
+                         + " AND ".join(f"{k}=%s" for k in new_value),
+                         (*new_value.values(), auto2, source2, rid, manual, auto, *(current[k] for k in new_value)))
+        n += done.rowcount
     return n

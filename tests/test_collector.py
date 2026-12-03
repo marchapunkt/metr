@@ -627,6 +627,11 @@ def test_metadata_discovery_and_derivation_in_collector(api, collector, pub):
         api.patch(f"/api/series/{a4['series_id']}", json={"unit": "kW"})          # manual input
         wait(lambda: _meta(a1["series_id"])[3] == "discovery", 15, text="discovery pre-filled")
         wait(lambda: _meta(a2["series_id"])[1] == "°C", 15, text="derivation pre-filled")
+        # The backfill runs at most every 5 s over the series that exist at that moment. A series created just after a pass
+        # is filled by the next one, so wait for the end state of every series before asserting on it (on a busy machine the
+        # four series can land in different passes).
+        wait(lambda: _meta(a3["series_id"])[2] == "house / kitchen / status", 20, text="description of the uncertain series")
+        wait(lambda: _meta(a4["series_id"])[4] == ["description"], 20, text="description of the series with manual unit")
         assert _meta(a1["series_id"]) == ("Vorlauf HK2", "°C", "Vorlauf HK2", "discovery", ["description", "name", "unit"], [])
         n, e, description, q, auto, manual = _meta(a2["series_id"])
         assert (n, e, q, auto) == ("house/kitchen/temperature", "°C", "derivation", ["description", "unit"])
@@ -661,6 +666,31 @@ def test_metadata_backfill_is_idempotent_and_spares_manual_input(api):
         assert md.backfill(c) == 0                                               # second run changes nothing
     assert _meta(ids[0])[1] == "°C" and _meta(ids[1])[1] == "%" and _meta(ids[2])[1] == ""
     assert _meta(ids[3])[1:3] == ("Degrees", "meine Beschreibung") and _meta(ids[3])[4] == []
+
+
+def test_metadata_backfill_does_not_overwrite_a_user_change_made_during_the_pass(api):
+    """The backfill reads the series, then writes. A user change saved in between (here: right after the read) must stay."""
+    import types
+    from app import db
+    b = create_broker(api)
+    rid = api.post("/api/selection", json={"broker_id": b["id"], "pattern": "race/power"}).json()["series_id"]
+
+    class UserSavesAfterRead:
+        def __init__(self, c): self.c, self.done = c, False
+        def execute(self, q, p=None):
+            r = self.c.execute(q, p)
+            if not self.done and q.lstrip().startswith("SELECT"):
+                self.done = True
+                rows = r.fetchall()
+                api.patch(f"/api/series/{rid}", json={"unit": "kW"})          # the user, between read and write
+                return types.SimpleNamespace(fetchall=lambda: rows)
+            return r
+
+    with db.connect() as c:
+        md.backfill(UserSavesAfterRead(c))
+        assert _meta(rid)[1] == "kW" and "unit" not in _meta(rid)[4] and "unit" in _meta(rid)[5], _meta(rid)   # the user's value remains
+        md.backfill(c)                                                              # next pass: still nothing to overwrite
+    assert _meta(rid)[1] == "kW"
 
 
 # ---------- Migration to time-weighted metrics ----------

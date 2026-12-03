@@ -291,8 +291,12 @@ def _prefill(k, rid: int, name: str, unit: str, description: str, hint: str):
         new_value["description"] = description or metadata.derive_description(name, "")
         from_ingest = from_ingest or bool(description)
     if new_value:
-        k.execute(f"UPDATE series SET {', '.join(f + '=%s' for f in new_value)}, meta_auto=%s, meta_source=%s WHERE id=%s",
-                  (*new_value.values(), sorted(set(auto) | set(new_value)), "ingest" if from_ingest else (source or "derivation"), rid))
+        # Only if the row is still as read above (a user change saved in between must not be overwritten)
+        k.execute(f"UPDATE series SET {', '.join(f + '=%s' for f in new_value)}, meta_auto=%s, meta_source=%s "
+                  f"WHERE id=%s AND meta_manual=%s::text[] AND meta_auto=%s::text[] AND "
+                  + " AND ".join(f"{f}=%s" for f in new_value),
+                  (*new_value.values(), sorted(set(auto) | set(new_value)), "ingest" if from_ingest else (source or "derivation"), rid,
+                   manual, auto, *({"unit": current_unit, "description": current_description}[f] for f in new_value)))
 
 
 def _save(k, bid: int, direct: bool, name: str, type: str, value: float, raw: str,
