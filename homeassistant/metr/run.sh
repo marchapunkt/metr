@@ -39,7 +39,7 @@ if [ ! -s /data/postgres/PG_VERSION ]; then
   gosu postgres initdb -D /data/postgres -U mqtt --auth-local=trust --auth-host=reject -E UTF8 --locale=C >/dev/null
 fi
 if [ ! -s /data/secret/key ]; then
-  (cd /srv && "$PY" -m app.secret newValue /data/secret/key)
+  (cd /srv && "$PY" -m app.secret new /data/secret/key)
 fi
 chown -R 10010:10010 /data/secret
 chmod 700 /data/secret

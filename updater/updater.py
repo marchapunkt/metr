@@ -65,6 +65,8 @@ def _run() -> None:
                 _state["result"] = f"Timeout in step {name}"
                 return
             for z in (r.stdout + r.stderr).splitlines()[-8:]:
+                if "Skipped - Image is already being pulled" in z:
+                    continue   # Compose pulls the one image of app, collector and backup once; the line only reads like a skipped backup
                 _row(z)
             if r.returncode != 0:
                 _state["result"] = f"Error in step {name} (code {r.returncode})"
@@ -108,7 +110,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(409, {"error": "PROJECT or METR_INSTALL_DIR missing"})
         if not _lock.acquire(blocking=False):
             return self._json(409, {"error": "Update already running"})
-        _state.update(running=True, step="", result="", start=time.time(), end_at=None, table_rows=[])
+        _state.update(running=True, step="", result="", start=time.time(), end=None, table_rows=[])
         threading.Thread(target=_run, daemon=True).start()
         return self._json(202, {"started": True})
 

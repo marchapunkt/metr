@@ -39,6 +39,8 @@ jobs:
         run: |
           (cd web && npm ci --no-audit --no-fund && npx playwright install --with-deps chromium)
           bash tests/run.sh ui
+      - name: Home Assistant add-on (image, simulated supervisor)
+        run: bash tests/run.sh ha
 
   images:
     if: startsWith(github.ref, 'refs/tags/v')

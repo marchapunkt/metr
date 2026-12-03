@@ -20,26 +20,29 @@ fi
 
 case "$SUITE" in
   collector) exec "$VENV/bin/python" -m pytest -q -p no:cacheprovider tests/test_collector.py tests/test_collector_tree.py tests/test_ingest.py tests/test_cost.py ;;
-  package) exec "$VENV/bin/python" -m pytest -q -p no:cacheprovider tests/test_package.py tests/test_image.py tests/test_package_portable.py tests/test_database_server.py \
+  package) exec "$VENV/bin/python" -m pytest -q -p no:cacheprovider tests/test_package.py tests/test_image.py tests/test_package_portable.py tests/test_database_server.py tests/test_consistency.py \
     $([ -f deploy/test_migrate_env.py ] && echo deploy/test_migrate_env.py) ;;
   ha)
-    # Home Assistant: mock of the WebSocket API (always), real HA in a test container (stack.sh ha, onboarding via API;
-    # METR_TEST_HA_REAL=0 skips it), add-on (schema always; official linter with METR_TEST_ADDON_LINTER=<app-linter>;
-    # build the image and start it with a simulated supervisor with METR_TEST_ADDON=1).
+    # Home Assistant: mock of the WebSocket API, add-on files and schema, the add-on image built from this checkout and started
+    # with a simulated supervisor (options.json, ingress proxy, WebSocket mock). Needs only Docker (no sudo with METR_TEST_DOCKER=docker)
+    # and runs in CI. A real Home Assistant in a test container (stack.sh ha, onboarding via API) only with METR_TEST_HA_REAL=1;
+    # METR_TEST_ADDON=0 skips the image; official linter with METR_TEST_ADDON_LINTER=<app-linter>.
     T="tests/test_ha.py tests/test_ha_addon.py"
-    if [ "${METR_TEST_HA_REAL:-1}" = 1 ]; then
+    if [ "${METR_TEST_HA_REAL:-0}" = 1 ]; then
       bash "$W" ha >/dev/null || { echo "NOT CHECKED: Home Assistant test container does not start"; exit 2; }
       export METR_TEST_HA_URL="http://127.0.0.1:${METR_TEST_HA_PORT:-58123}"
       export METR_TEST_HA_TOKEN_FILE="${METR_TEST_HA_TOKEN_FILE:-${TMPDIR:-/tmp}/${METR_TEST_PREFIX:-mqttstat-test}-ha-token}"
       "$VENV/bin/python" tests/ha_onboarding.py "$METR_TEST_HA_URL" "$METR_TEST_HA_TOKEN_FILE" || { echo "NOT CHECKED: onboarding failed"; exit 2; }
       T="$T tests/test_ha_real.py"
     fi
-    if [ "${METR_TEST_ADDON:-0}" = 1 ]; then   # build the add-on image (app image of the same version as base)
+    if [ "${METR_TEST_ADDON:-1}" = 1 ]; then   # build the add-on image (app image of the same version as base)
       P="${METR_TEST_PREFIX:-mqttstat-test}"; D="${METR_TEST_DOCKER:-sudo -n docker}"
-      $D build -q --build-arg VERSION=0.1.0 -t "$P-app:0.1.0" . >/dev/null \
-        && $D build -q --build-arg METR_IMAGE="$P-app" --build-arg BUILD_VERSION=0.1.0 --build-arg BUILD_ARCH=amd64 \
-             -t "$P-addon:0.1.0" homeassistant/metr >/dev/null || { echo "ERROR: add-on image not built"; exit 1; }
-      export METR_TEST_ADDON_IMAGE="$P-addon:0.1.0"
+      AV="$(sed -n 's/^version: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' homeassistant/metr/config.yaml | head -1)"   # the add-on version is the one in config.yaml
+      [ -n "$AV" ] || { echo "ERROR: no version in homeassistant/metr/config.yaml"; exit 1; }
+      $D build -q --build-arg VERSION="$AV" -t "$P-app:$AV" . >/dev/null \
+        && $D build -q --build-arg METR_IMAGE="$P-app" --build-arg BUILD_VERSION="$AV" --build-arg BUILD_ARCH=amd64 \
+             -t "$P-addon:$AV" homeassistant/metr >/dev/null || { echo "ERROR: add-on image not built"; exit 1; }
+      export METR_TEST_ADDON_IMAGE="$P-addon:$AV"
     fi
     exec "$VENV/bin/python" -m pytest -q -p no:cacheprovider $T ;;
   mcp) exec "$VENV/bin/python" -m pytest -q -p no:cacheprovider tests/test_mcp.py tests/test_mcp_write.py tests/test_mcp_ingest.py ;;

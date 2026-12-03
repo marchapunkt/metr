@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- Fixed: the add-on did not start (0.1.0, 0.1.1). The start script called the key tool with a wrong command.
+
 ## 0.1.1
 
 - Version aligned with the main release; no changes to the add-on itself.

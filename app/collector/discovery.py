@@ -1,5 +1,5 @@
 """One-time read-only probe: subscribes to '#' and counts topics. Publishes nothing, stores nothing.
-Usage: python -m app.collector.entdecken --broker host:port --sekunden 30 [--username U]
+Usage: python -m app.collector.discovery --broker host:port --seconds 30 [--username U]
 Password only via the environment variable METR_DISCOVERY_PASSWORD."""
 import argparse
 import os

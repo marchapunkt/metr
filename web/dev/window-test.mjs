@@ -65,6 +65,30 @@ const b24 = z("2026-12-01T10:00:00Z");
 equal("24 h with only 3 hours of data: build-up from the first value", leftEdge(b24 - 86400e3, b24, b24 - 3 * 3600e3), b24 - 3 * 3600e3);
 equal("24 h with 50 hours of data: window full, slides as before", leftEdge(b24 - 86400e3, b24, b24 - 50 * 3600e3), b24 - 86400e3);
 
+// The browser test (interaction-test.mjs) works with data that the stack creates live, so its clock cannot be set to
+// "just after midnight" without losing the data. The window rules behind those minutes are therefore tested here with a given "now".
+console.log("\nJust after midnight, first of the month, Monday (00:05 Berlin)");
+{
+  const after = (iso, range, comparison = null) => ff({ range }, z(iso), comparison);
+  const mid = z("2026-12-02T23:05:00Z");   // Thursday 2026-12-03 00:05 Berlin
+  equal("00:05: day starts at 0:00 (5 minutes ago)", after("2026-12-02T23:05:00Z", "day").start, z("2026-12-02T23:00:00Z"));
+  equal("00:05: yesterday is the whole previous calendar day", after("2026-12-02T23:05:00Z", "day", "previous_day").gStart, z("2026-12-01T23:00:00Z"));
+  equal("00:05: left edge never closer to now than the minimum span", leftEdge(z("2026-12-02T23:00:00Z"), mid, Infinity), mid - MIN_SPAN);
+  equal("00:05: 24 h window is unaffected", after("2026-12-02T23:05:00Z", "24h").start, mid - 86400e3);
+  const monday = after("2026-11-29T23:05:00Z", "week", "previous_week");   // Monday 2026-11-30 00:05 Berlin
+  equal("Monday 00:05: the week starts 5 minutes ago", monday.start, z("2026-11-29T23:00:00Z"));
+  equal("Monday 00:05: previous week starts a week earlier", monday.gStart, z("2026-11-22T23:00:00Z"));
+  const first = after("2026-11-30T23:05:00Z", "month", "previous_month");   // Tuesday 2026-12-01 00:05 Berlin
+  equal("First of the month 00:05: the month starts 5 minutes ago", first.start, z("2026-11-30T23:00:00Z"));
+  equal("First of the month 00:05: previous month starts 2026-11-01 0:00 Berlin", first.gStart, z("2026-10-31T23:00:00Z"));
+  const jan = after("2026-12-31T23:05:00Z", "year", "previous_year");   // Friday 2027-01-01 00:05 Berlin
+  equal("New year 00:05: the year starts 5 minutes ago", jan.start, z("2026-12-31T23:00:00Z"));
+  equal("New year 00:05: previous year starts 2026-01-01 0:00 Berlin", jan.gStart, z("2025-12-31T23:00:00Z"));
+  const dstMonday = after("2026-10-25T23:05:00Z", "week", "previous_week");   // Monday 2026-10-26 00:05 Berlin, day after the autumn change
+  equal("Monday after the autumn change: the week starts 0:00 winter time", dstMonday.start, z("2026-10-25T23:00:00Z"));
+  equal("Monday after the autumn change: previous week starts 0:00 summer time", dstMonday.gStart, z("2026-10-18T22:00:00Z"));
+}
+
 console.log("\nCalendar periods (week from Monday, month, year) in Berlin time");
 const j = z("2026-12-01T10:00:00Z");   // Tuesday, 2026-12-01 11:00 Berlin
 const fw = ff({ range: "week" }, j);

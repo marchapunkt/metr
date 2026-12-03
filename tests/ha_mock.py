@@ -218,7 +218,7 @@ def main():
     a = p.parse_args()
     h = HaMock(a.token, a.path, a.port, "0.0.0.0", a.timezone, a.language).start()
     if a.ingress:
-        start_ingress(a.ingress, a.dest)
+        start_ingress(a.ingress, a.target)
     h.entities = [{"entity_id": "sensor.outdoor", "area_id": "garden", "device_id": None}]
     h.set("sensor.outdoor", "7.5", {"friendly_name": "Außentemperatur", "unit_of_measurement": "°C",
                                      "device_class": "temperature", "state_class": "measurement"})

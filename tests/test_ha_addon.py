@@ -44,9 +44,11 @@ def test_addon_files_and_repository():
         assert (ADDON / f).is_file(), f
     assert not (ADDON / "build.yaml").exists()            # deprecated by the supervisor: everything in the Dockerfile
     assert png_size(ADDON / "icon.png") == (128, 128) and png_size(ADDON / "logo.png") == (250, 100)
-    repo = yaml.safe_load((HA / "repository.yaml").read_text())
+    # repository.yaml: in homeassistant/ in the source repo, in the root folder in the exported (public) layout
+    repo_file = next(f for f in (HA / "repository.yaml", PROJECT / "repository.yaml") if f.is_file())
+    repo = yaml.safe_load(repo_file.read_text())
     assert set(repo) == {"name", "url", "maintainer"} and repo["url"].startswith("https://github.com/")
-    export = PROJECT / "publish" / "export.sh"      # present only in the private source repo
+    export = PROJECT / "veroeffentlichen" / "export.sh"      # present only in the private source repo
     if export.is_file():
         text = export.read_text()
         assert "homeassistant" in text and "repository.yaml" in text   # sits in the root folder of the public repo
@@ -145,7 +147,13 @@ def addon(tmp_path_factory):
                "--ingress", "8099", "--target", f"http://{ADDON_IP}:8095")
         docker("run", "-d", "--name", names[1], "--network", NETWORK, "--ip", ADDON_IP, "-e", f"SUPERVISOR_TOKEN={TOKEN}",
                "-v", f"{data}:/data", IMAGE)
-        wait(lambda: httpx.get(f"{INGRESS}/api/login", timeout=3).status_code == 200, 240, 2, "add-on via ingress")
+        def reachable():
+            state = docker("inspect", "-f", "{{.State.Status}} {{.State.ExitCode}}", names[1]).stdout.split()
+            if state[0] in ("exited", "dead"):   # fail at once with the log instead of waiting for the time limit
+                out = docker("logs", names[1], check=False)
+                pytest.fail(f"The add-on stopped with exit code {state[1]}:\n{(out.stdout + out.stderr)[-1500:]}")
+            return httpx.get(f"{INGRESS}/api/login", timeout=3).status_code == 200
+        wait(reachable, 240, 2, "add-on via ingress")
         yield {"data": data, "name": names[1]}
     finally:
         r = docker("logs", names[1], check=False)
@@ -167,7 +175,7 @@ def test_addon_ingress_supervisor_source_and_recording(addon):
     a = ingress("GET", "/api/login").json()
     assert a == {"login": True, "loggedIn": True, "username": "Test Admin", "must_change": False, "ingress": True}
     info = ingress("GET", "/api/info").json()
-    assert info["timezone"] == "Europe/Vienna" and info["version"] == "0.1.0"    # time zone from Home Assistant
+    assert info["timezone"] == "Europe/Vienna" and info["version"] == CONFIG["version"]    # time zone from Home Assistant
     q = wait(lambda: next((b for b in ingress("GET", "/api/broker").json() if b["type"] == "ha" and b["status"] == "connected"), None),
               60, 1, "supervisor source connected")
     assert q["supervisor"] and q["token_set"] and q["url"] == "http://supervisor/core" and TOKEN not in json.dumps(q)

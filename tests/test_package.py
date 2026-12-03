@@ -283,7 +283,9 @@ def updater(tmp_path, monkeypatch):
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     log = tmp_path / "calls.txt"
-    (bin_ / "docker").write_text(f"#!/bin/sh\necho \"$@\" >> {log}\nsleep 0.3\n")
+    # a pull of one image for three services makes Compose print "Skipped - Image is already being pulled by app"
+    (bin_ / "docker").write_text(f"#!/bin/sh\necho \"$@\" >> {log}\nsleep 0.3\n"
+                                 "case \"$*\" in *\" pull \"*) echo 'backup Skipped - Image is already being pulled by app';; esac\n")
     (bin_ / "docker").chmod(0o755)
     port, token = free_port(), "u" * 48
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", METR_COMPOSE_PROJECT="metr-test", METR_INSTALL_DIR="/srv/metr",
@@ -324,13 +326,17 @@ def test_updater_limits(updater):
     while request("GET", "/state")[1]["running"] and time.time() < end_at:
         time.sleep(0.2)
     st = request("GET", "/state")[1]
-    assert st["result"] == "ok"
+    assert st["result"] == "ok" and st["end"] is not None
+    assert not any("Skipped" in z for z in st["table_rows"]), st["table_rows"]     # the backup did run (first step); no misleading line
+    assert any("Step backup" in z for z in st["table_rows"])
     basis = "compose -p metr-test --project-directory /srv/metr -f /install/docker-compose.yml --env-file /install/.env"
     assert log.read_text().splitlines() == [
         f"{basis} exec -T backup python -m app.backup now pre-update",
         f"{basis} pull app collector backup",
         f"{basis} up -d --no-deps app collector backup"]
     assert "evil" not in log.read_text()
+    assert request("POST", "/update")[0] == 202
+    assert request("GET", "/state")[1]["end"] is None                      # a new run starts without the end time of the old one
 
 
 def test_updater_without_project_does_nothing(tmp_path):
