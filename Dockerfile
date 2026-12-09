@@ -15,7 +15,7 @@ COPY web/src ./src
 RUN npm run build
 
 # Docker CLI with Compose plugin for the updater (static binaries, for amd64 and arm64)
-FROM docker:27-cli AS dockercli
+FROM docker:28-cli AS dockercli
 
 FROM python:3.13-slim AS updater
 ARG VERSION=0.0.0-dev
